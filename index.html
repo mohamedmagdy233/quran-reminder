@@ -946,6 +946,8 @@
   let demoTafsirOpen = false;
   let demoToastTimer = null;
   const audio = new Audio();
+  audio.preload = 'none';
+  let audioToken = 0;
   let isPlaying = false;
 
   const playBtn = document.getElementById('demo-play');
@@ -977,6 +979,7 @@
   }
 
   function stopAudio() {
+    audioToken += 1;
     audio.pause();
     audio.currentTime = 0;
     isPlaying = false;
@@ -986,11 +989,13 @@
 
   function startAudio() {
     const v = DEMO_VERSES[demoIdx];
+    const token = ++audioToken;
     audio.src = `demo_audio/${demoReciter}/${v.number}.mp3`;
     isPlaying = true;
     playBtn.classList.add('playing');
     playIcon.innerHTML = '<rect x="6.5" y="5.5" width="3.5" height="13" rx="1"/><rect x="14" y="5.5" width="3.5" height="13" rx="1"/>';
     audio.play().catch(() => {
+      if (token !== audioToken) return;
       stopAudio();
       showToast('تعذّر تشغيل الصوت حالياً — جرّب مرة تانية');
     });
@@ -1069,17 +1074,35 @@
   document.getElementById('demo-copy').addEventListener('click', () => {
     const v = DEMO_VERSES[demoIdx];
     const txt = `${v.arabic} (${v.surah_name}: ${v.ayah})`;
-    navigator.clipboard?.writeText(txt).catch(() => {});
-    const icon = document.getElementById('demo-copy-icon');
-    const old = icon.innerHTML;
-    icon.innerHTML = '<polyline points="20 6 9 17 4 12"/>';
-    document.getElementById('demo-copy').style.color = '#10b981';
-    showToast('تم نسخ الآية');
-    setTimeout(() => {
-      icon.innerHTML = old;
-      document.getElementById('demo-copy').style.color = '';
-    }, 1500);
+    const done = () => {
+      const icon = document.getElementById('demo-copy-icon');
+      const old = icon.innerHTML;
+      icon.innerHTML = '<polyline points="20 6 9 17 4 12"/>';
+      document.getElementById('demo-copy').style.color = '#10b981';
+      showToast('تم نسخ الآية');
+      setTimeout(() => {
+        icon.innerHTML = old;
+        document.getElementById('demo-copy').style.color = '';
+      }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done).catch(() => fallbackCopy(txt, done));
+    } else {
+      fallbackCopy(txt, done);
+    }
   });
+
+  function fallbackCopy(text, onDone) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (_) {}
+    document.body.removeChild(ta);
+    onDone();
+  }
 
   renderVerse();
 </script>

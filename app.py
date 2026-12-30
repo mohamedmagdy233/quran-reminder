@@ -599,12 +599,27 @@ def run(test_callback=None):
             else:
                 self.milestone_label.hide()
 
+        def set_loading(self, active):
+            child = self.play_button.get_child()
+            if active:
+                if isinstance(child, Gtk.Spinner):
+                    return
+                if child:
+                    self.play_button.remove(child)
+                spinner = Gtk.Spinner()
+                spinner.set_size_request(16, 16)
+                spinner.start()
+                self.play_button.add(spinner)
+                spinner.show()
+            else:
+                self.play_button.set_icon("play", color="#f5f7f8")
+
         def stop_audio(self):
             self.audio_token += 1
             self.playing = False
             if self.player and Gst is not None:
                 self.player.set_state(Gst.State.NULL)
-            self.play_button.set_icon("play", color="#f5f7f8")
+            self.set_loading(False)
             self.play_button.get_style_context().remove_class("playing")
 
         def on_audio_end(self, *_):
@@ -641,6 +656,31 @@ def run(test_callback=None):
                 self.stop_audio()
                 self.toggle_audio()
 
+        def prefetch_audio(self, number=None, reciter=None):
+            reciter = reciter or self.selected_reciter or "ar.minshawi"
+            number = number or self.progress.number
+            cache_path = AUDIO_CACHE / reciter / f"{number}.mp3"
+            if cache_path.exists():
+                return
+
+            def download():
+                try:
+                    cache_path.parent.mkdir(parents=True, exist_ok=True)
+                    bitrate = RECITER_BITRATES.get(reciter, 128)
+                    url = f"https://cdn.islamic.network/quran/audio/{bitrate}/{reciter}/{number}.mp3"
+                    tmp = cache_path.with_suffix(".prefetch.tmp")
+                    req = urllib.request.Request(url, headers={"User-Agent": "jisr-quran-reminder/1.0"})
+                    with urllib.request.urlopen(req, timeout=15) as resp:
+                        tmp.write_bytes(resp.read())
+                    if not cache_path.exists():
+                        tmp.replace(cache_path)
+                    else:
+                        tmp.unlink(missing_ok=True)
+                except Exception:
+                    pass
+
+            threading.Thread(target=download, daemon=True).start()
+
         def toggle_audio(self, *_):
             if self.playing:
                 self.stop_audio()
@@ -653,7 +693,8 @@ def run(test_callback=None):
             self.playing = True
             self.audio_token += 1
             token = self.audio_token
-            self.play_button.set_icon("loading", color="#10b981")
+            if not cache_path.exists():
+                self.set_loading(True)
 
             def fetch_and_play():
                 try:
@@ -727,6 +768,7 @@ def run(test_callback=None):
             self.tafsir_text.set_text(verse.get("tafsir", ""))
             self.refresh_progress()
             self.scroll.get_vadjustment().set_value(0)
+            self.prefetch_audio(number=self.progress.number)
 
         def animate(self, opening, done=None):
             if self.animation:

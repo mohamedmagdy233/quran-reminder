@@ -5,6 +5,13 @@ from datetime import date, timedelta
 TOTAL_AYAHS = 6236
 
 
+def _safe_int(value, default=0):
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return default
+
+
 def today_iso():
     return date.today().isoformat()
 
@@ -35,10 +42,10 @@ class ReadingProgress:
         tafsir_completed = number - 1 if record["schema_version"] == 2 else record["tafsir_completed"]
         if type(tafsir_completed) is not int or not 0 <= tafsir_completed <= number - 1:
             raise ValueError("Invalid historical tafsir count")
-        daily_date = str(record.get("daily_date", ""))
-        daily_count = int(record.get("daily_count", 0))
-        streak = int(record.get("streak", 0))
-        last_read_date = str(record.get("last_read_date", ""))
+        daily_date = str(record.get("daily_date", "") or "")
+        daily_count = _safe_int(record.get("daily_count", 0))
+        streak = _safe_int(record.get("streak", 0))
+        last_read_date = str(record.get("last_read_date", "") or "")
         return cls(
             number=number,
             ayah_read=ayah_read,
@@ -76,7 +83,8 @@ class ReadingProgress:
             cur = date.fromisoformat(today)
         except ValueError:
             return 0
-        if (cur - last).days > 1:
+        delta = (cur - last).days
+        if delta < 0 or delta > 1:
             return 0
         return self.streak
 
