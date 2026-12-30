@@ -25,8 +25,12 @@ RECITERS = [
     ("ar.alafasy", "العفاسي"),
     ("ar.abdulbasitmurattal", "عبد الباسط"),
     ("ar.mahermuaiqly", "ماهر المعيقلي"),
-    ("ar.yasser_ad-dussary", "ياسر الدوسري"),
+    ("ar.shaatree", "الشاطري"),
 ]
+
+RECITER_BITRATES = {
+    "ar.abdulbasitmurattal": 192,
+}
 
 DEFAULT_CONFIG = {
     "enabled": True,
@@ -655,7 +659,8 @@ def run(test_callback=None):
                 try:
                     if not cache_path.exists():
                         cache_path.parent.mkdir(parents=True, exist_ok=True)
-                        url = f"https://cdn.islamic.network/quran/audio/128/{reciter}/{number}.mp3"
+                        bitrate = RECITER_BITRATES.get(reciter, 128)
+                        url = f"https://cdn.islamic.network/quran/audio/{bitrate}/{reciter}/{number}.mp3"
                         tmp = cache_path.with_suffix(".tmp")
                         req = urllib.request.Request(url, headers={"User-Agent": "jisr-quran-reminder/1.0"})
                         with urllib.request.urlopen(req, timeout=15) as resp:

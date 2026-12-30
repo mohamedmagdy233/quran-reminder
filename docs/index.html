@@ -935,7 +935,7 @@
     ['ar.alafasy', 'العفاسي'],
     ['ar.abdulbasitmurattal', 'عبد الباسط'],
     ['ar.mahermuaiqly', 'ماهر المعيقلي'],
-    ['ar.yasser_ad-dussary', 'ياسر الدوسري'],
+    ['ar.shaatree', 'الشاطري'],
   ];
 
   const toAr = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
@@ -986,7 +986,7 @@
 
   function startAudio() {
     const v = DEMO_VERSES[demoIdx];
-    audio.src = `https://cdn.islamic.network/quran/audio/128/${demoReciter}/${v.number}.mp3`;
+    audio.src = `demo_audio/${demoReciter}/${v.number}.mp3`;
     isPlaying = true;
     playBtn.classList.add('playing');
     playIcon.innerHTML = '<rect x="6.5" y="5.5" width="3.5" height="13" rx="1"/><rect x="14" y="5.5" width="3.5" height="13" rx="1"/>';
