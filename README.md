@@ -16,7 +16,7 @@
 
 ## التشغيل
 
-### Linux / macOS
+### Linux
 ```bash
 git clone https://github.com/mohamedmagdy233/quran-reminder.git
 cd quran-reminder
@@ -27,7 +27,14 @@ python3 install.py
 ```powershell
 git clone https://github.com/mohamedmagdy233/quran-reminder.git
 cd quran-reminder
-python install.py
+powershell -ExecutionPolicy Bypass -File platforms\windows\install.ps1
 ```
 
-> النسخة الحالية تعمل كـ overlay أصلي على **Linux** (`GTK 3` + `GStreamer` + `systemd`) وتثبّت الخطوط والخدمة تلقائياً عبر `install.py`.
+### macOS
+```bash
+git clone https://github.com/mohamedmagdy233/quran-reminder.git
+cd quran-reminder
+sh platforms/macos/install.sh
+```
+
+> `install.py` يكتشف نظام التشغيل تلقائياً ويشغّل النسخة المناسبة (`GTK 3 + systemd` على Linux، و`PySide6` مع autostart على Windows وmacOS).

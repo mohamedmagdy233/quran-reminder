@@ -1,0 +1,538 @@
+#!/usr/bin/env python3
+"""Cross-platform (Windows & macOS) pitch-black Quran Reminder using PySide6."""
+import json
+from pathlib import Path
+import sys
+import threading
+import time
+import urllib.request
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from progress import ReadingProgress, TOTAL_AYAHS  # noqa: E402
+
+HOME = Path.home()
+DATA_PATH = ROOT / "data" / "verses.json"
+CONFIG = HOME / ".config" / "jisr-quran" / "config.json"
+STATE = HOME / ".local" / "state" / "jisr-quran" / "state.json"
+AUDIO_CACHE = HOME / ".cache" / "jisr-quran" / "audio"
+
+RECITERS = [
+    ("ar.minshawi", "المنشاوي"),
+    ("ar.husary", "الحصري"),
+    ("ar.alafasy", "العفاسي"),
+    ("ar.abdulbasitmurattal", "عبد الباسط"),
+    ("ar.mahermuaiqly", "ماهر المعيقلي"),
+    ("ar.yasser_ad-dussary", "ياسر الدوسري"),
+]
+
+DEFAULT_CONFIG = {
+    "enabled": True,
+    "daily_target": 10,
+    "window_hours": 8,
+    "interval_seconds": 2880,   # 8h / 10 ayahs = 48 minutes
+    "snooze_seconds": 600,      # 10 minutes auto-snooze
+    "reciter": "ar.minshawi",
+}
+
+
+def load_config():
+    value = dict(DEFAULT_CONFIG)
+    if CONFIG.exists():
+        try:
+            loaded = json.loads(CONFIG.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                value.update(loaded)
+        except (ValueError, OSError):
+            pass
+    value["daily_target"] = max(1, int(value.get("daily_target", 10)))
+    value["window_hours"] = max(1, int(value.get("window_hours", 8)))
+    value["snooze_seconds"] = max(30, int(value.get("snooze_seconds", 600)))
+    value["interval_seconds"] = max(10, int(value.get("interval_seconds", 2880)))
+    if value.get("reciter") not in {c for c, _ in RECITERS}:
+        value["reciter"] = "ar.minshawi"
+    return value
+
+
+def write_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def to_arabic_digits(number):
+    return str(number).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+
+
+def run_qt():
+    from PySide6.QtCore import Qt, QTimer, QUrl, Signal, QObject
+    from PySide6.QtGui import QFontDatabase, QGuiApplication, QCursor
+    from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+    from PySide6.QtWidgets import (
+        QApplication,
+        QFrame,
+        QHBoxLayout,
+        QLabel,
+        QMenu,
+        QProgressBar,
+        QPushButton,
+        QScrollArea,
+        QVBoxLayout,
+        QWidget,
+    )
+
+    app = QApplication.instance() or QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+
+    # Load bundled/installed Alexandria & Aref Ruqaa fonts if present
+    fonts_dir = ROOT / "fonts"
+    if fonts_dir.exists():
+        for font_file in fonts_dir.rglob("*.ttf"):
+            QFontDatabase.addApplicationFont(str(font_file))
+
+    data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+    verses = data["verses"]
+    surah_totals = {}
+    for v in verses:
+        sn = v["surah_number"]
+        surah_totals[sn] = surah_totals.get(sn, 0) + 1
+
+    class AudioBridge(QObject):
+        ready = Signal(int, str)
+        failed = Signal(int)
+
+    class ReminderWindow(QWidget):
+        def __init__(self):
+            super().__init__()
+            self.progress = ReadingProgress.from_record(
+                json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
+            )
+            self.config = load_config()
+            self.selected_reciter = self.config["reciter"]
+            self.tafsir_open = False
+            self.playing = False
+            self.audio_token = 0
+
+            self.bridge = AudioBridge()
+            self.bridge.ready.connect(self._start_playback)
+            self.bridge.failed.connect(self._on_audio_failed)
+
+            self.audio_output = QAudioOutput()
+            self.audio_output.setVolume(1.0)
+            self.player = QMediaPlayer()
+            self.player.setAudioOutput(self.audio_output)
+            self.player.mediaStatusChanged.connect(self._on_media_status)
+
+            self.setWindowTitle("آية من القرآن")
+            self.setWindowFlags(
+                Qt.WindowType.FramelessWindowHint
+                | Qt.WindowType.WindowStaysOnTopHint
+                | Qt.WindowType.Tool
+                | Qt.WindowType.WindowDoesNotAcceptFocus
+            )
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+            self.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+
+            screen = QGuiApplication.primaryScreen().availableGeometry()
+            width = min(1020, screen.width() - 80)
+            self.setFixedWidth(width)
+
+            outer = QVBoxLayout(self)
+            outer.setContentsMargins(0, 0, 0, 0)
+
+            self.card = QFrame()
+            self.card.setObjectName("card")
+            card_layout = QVBoxLayout(self.card)
+            card_layout.setContentsMargins(38, 26, 38, 20)
+            card_layout.setSpacing(14)
+            outer.addWidget(self.card)
+
+            # 1. Top Meta Bar
+            topbar = QHBoxLayout()
+            stats = QHBoxLayout()
+            stats.setSpacing(14)
+            self.overall_label = QLabel()
+            self.overall_label.setObjectName("statOverall")
+            self.daily_label = QLabel()
+            self.daily_label.setObjectName("statDaily")
+            self.streak_label = QLabel()
+            self.streak_label.setObjectName("statStreak")
+            stats.addWidget(self.overall_label)
+            stats.addWidget(self.daily_label)
+            stats.addWidget(self.streak_label)
+            topbar.addLayout(stats)
+            topbar.addStretch(1)
+
+            surah_box = QHBoxLayout()
+            surah_box.setSpacing(8)
+            self.surah_pos_label = QLabel()
+            self.surah_pos_label.setObjectName("surahPos")
+            self.surah_name_label = QLabel()
+            self.surah_name_label.setObjectName("surahName")
+            surah_box.addWidget(self.surah_pos_label)
+            surah_box.addWidget(self.surah_name_label)
+            topbar.addLayout(surah_box)
+            card_layout.addLayout(topbar)
+
+            # Optional Milestone Pill
+            self.milestone_label = QLabel()
+            self.milestone_label.setObjectName("milestone")
+            self.milestone_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.milestone_label.hide()
+            card_layout.addWidget(self.milestone_label, alignment=Qt.AlignmentFlag.AlignCenter)
+
+            # 2. Scrollable Hero Verse + Optional Tafsir
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            scroll.setMaximumHeight(260)
+            scroll_content = QWidget()
+            scroll_layout = QVBoxLayout(scroll_content)
+            scroll_layout.setContentsMargins(0, 20, 0, 10)
+            scroll_layout.setSpacing(14)
+
+            self.arabic = QLabel()
+            self.arabic.setObjectName("verse")
+            self.arabic.setWordWrap(True)
+            self.arabic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            scroll_layout.addWidget(self.arabic)
+
+            divider = QLabel("────  ◇  ────")
+            divider.setObjectName("divider")
+            divider.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            scroll_layout.addWidget(divider)
+
+            self.tafsir_frame = QFrame()
+            self.tafsir_frame.setObjectName("tafsirCard")
+            tafsir_layout = QVBoxLayout(self.tafsir_frame)
+            tafsir_layout.setContentsMargins(18, 12, 18, 12)
+            tafsir_layout.setSpacing(6)
+            tafsir_tag = QLabel("أفهم · التفسير الميسّر")
+            tafsir_tag.setObjectName("tafsirTag")
+            tafsir_tag.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.tafsir_text = QLabel()
+            self.tafsir_text.setObjectName("tafsirText")
+            self.tafsir_text.setWordWrap(True)
+            self.tafsir_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            tafsir_layout.addWidget(tafsir_tag)
+            tafsir_layout.addWidget(self.tafsir_text)
+            self.tafsir_frame.hide()
+            scroll_layout.addWidget(self.tafsir_frame)
+
+            scroll.setWidget(scroll_content)
+            card_layout.addWidget(scroll)
+
+            # 3. Unified Minimal Dock
+            dock = QFrame()
+            dock.setObjectName("dock")
+            dock_layout = QHBoxLayout(dock)
+            dock_layout.setContentsMargins(10, 6, 10, 6)
+            dock_layout.setSpacing(8)
+
+            self.read_btn = QPushButton("قرأت ✓")
+            self.read_btn.setObjectName("readBtn")
+            self.read_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self.read_btn.clicked.connect(self.confirm_reading)
+
+            self.next_btn = QPushButton("←")
+            self.next_btn.setObjectName("nextBtn")
+            self.next_btn.setToolTip("آية كمان — الانتقال للآية التالية الآن")
+            self.next_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self.next_btn.clicked.connect(self.read_and_next)
+
+            self.snooze_btn = QPushButton("⏱")
+            self.snooze_btn.setObjectName("iconBtn")
+            self.snooze_btn.setToolTip("تأجيل 10 دقائق")
+            self.snooze_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self.snooze_btn.clicked.connect(self.snooze)
+
+            self.copy_btn = QPushButton("⧉")
+            self.copy_btn.setObjectName("iconBtn")
+            self.copy_btn.setToolTip("نسخ الآية")
+            self.copy_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self.copy_btn.clicked.connect(self.copy_verse)
+
+            dock_layout.addWidget(self.read_btn)
+            dock_layout.addWidget(self.next_btn)
+            dock_layout.addWidget(self.snooze_btn)
+            dock_layout.addWidget(self.copy_btn)
+            dock_layout.addStretch(1)
+
+            self.tafsir_btn = QPushButton("أفهم")
+            self.tafsir_btn.setObjectName("tafsirBtn")
+            self.tafsir_btn.setToolTip("عرض/إخفاء التفسير الميسّر")
+            self.tafsir_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self.tafsir_btn.clicked.connect(self.toggle_tafsir)
+
+            self.reciter_btn = QPushButton(f"▾  {dict(RECITERS).get(self.selected_reciter, 'المنشاوي')}")
+            self.reciter_btn.setObjectName("reciterBtn")
+            self.reciter_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self.reciter_btn.setToolTip("اختر القارئ")
+            self.reciter_menu = QMenu(self.reciter_btn)
+            self.reciter_menu.setObjectName("reciterMenu")
+            for code, label_text in RECITERS:
+                action = self.reciter_menu.addAction(label_text)
+                action.triggered.connect(lambda _checked=False, c=code, l=label_text: self.select_reciter(c, l))
+            self.reciter_btn.setMenu(self.reciter_menu)
+
+            self.play_btn = QPushButton("▶")
+            self.play_btn.setObjectName("playBtn")
+            self.play_btn.setToolTip("استماع للآية (يُحفظ أوفلاين)")
+            self.play_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self.play_btn.clicked.connect(self.toggle_audio)
+
+            dock_layout.addWidget(self.tafsir_btn)
+            dock_layout.addWidget(self.reciter_btn)
+            dock_layout.addWidget(self.play_btn)
+            card_layout.addWidget(dock)
+
+            # 4. Hairline Progress Bar
+            self.progress_bar = QProgressBar()
+            self.progress_bar.setTextVisible(False)
+            self.progress_bar.setFixedHeight(3)
+            self.progress_bar.setRange(0, TOTAL_AYAHS)
+            card_layout.addWidget(self.progress_bar)
+
+            self.setStyleSheet("""
+                #card {
+                    background: #000000;
+                    border: 1px solid rgba(255, 255, 255, 0.08);
+                    border-radius: 26px;
+                }
+                QLabel { color: #f5f7f8; font-family: 'Alexandria', 'Segoe UI', sans-serif; background: transparent; }
+                #surahName { font-size: 14px; font-weight: 600; color: #f5f7f8; }
+                #surahPos { font-size: 12px; color: #5c656e; }
+                #statStreak { font-size: 12px; font-weight: 500; color: #d4af37; }
+                #statDaily { font-size: 12px; font-weight: 500; color: #10b981; }
+                #statOverall { font-size: 12px; color: #5c656e; }
+                #milestone {
+                    font-size: 12.5px; color: #e9cf74;
+                    background: rgba(212, 175, 55, 0.12);
+                    border: 1px solid rgba(212, 175, 55, 0.25);
+                    border-radius: 12px; padding: 5px 16px;
+                }
+                #verse { font-family: 'Aref Ruqaa', 'Amiri', serif; font-size: 36px; color: #ffffff; }
+                #divider { color: rgba(16, 185, 129, 0.55); font-size: 12px; }
+                #tafsirCard { background: rgba(255, 255, 255, 0.04); border-radius: 16px; }
+                #tafsirTag { font-size: 11px; font-weight: 600; color: #10b981; }
+                #tafsirText { font-size: 13.5px; color: #cbd5e1; }
+                #dock {
+                    background: #0b0c0d;
+                    border: 1px solid rgba(255, 255, 255, 0.07);
+                    border-radius: 18px;
+                }
+                QPushButton {
+                    font-family: 'Alexandria', 'Segoe UI', sans-serif;
+                    font-size: 12.5px; color: #cbd5e1;
+                    background: transparent; border: 1px solid transparent;
+                    border-radius: 12px; padding: 6px 10px;
+                }
+                QPushButton:hover { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
+                #readBtn { background: #0e7a5a; color: #ffffff; font-weight: 500; padding: 8px 18px; }
+                #readBtn:hover { background: #10b981; }
+                #readBtn:pressed { background: #0b6349; }
+                #nextBtn { color: #10b981; font-size: 16px; min-width: 36px; }
+                #iconBtn { font-size: 16px; min-width: 36px; }
+                #tafsirBtn { padding: 6px 12px; }
+                #tafsirBtn[active="true"] {
+                    background: rgba(16, 185, 129, 0.14);
+                    color: #10b981;
+                    border: 1px solid rgba(16, 185, 129, 0.30);
+                }
+                #reciterBtn {
+                    background: rgba(255, 255, 255, 0.05);
+                    border: 1px solid rgba(255, 255, 255, 0.09);
+                    border-radius: 10px; padding: 6px 12px; color: #e5e7eb;
+                }
+                #reciterBtn::menu-indicator { image: none; width: 0px; }
+                QMenu {
+                    background: #0d0f11; color: #e5e7eb;
+                    border: 1px solid rgba(255, 255, 255, 0.12);
+                    border-radius: 12px; padding: 6px;
+                    font-family: 'Alexandria', 'Segoe UI', sans-serif;
+                }
+                QMenu::item { padding: 7px 16px; border-radius: 8px; }
+                QMenu::item:selected { background: rgba(16, 185, 129, 0.16); color: #10b981; }
+                #playBtn {
+                    background: rgba(255, 255, 255, 0.08);
+                    border: 1px solid rgba(255, 255, 255, 0.12);
+                    border-radius: 19px; min-width: 38px; max-width: 38px;
+                    min-height: 38px; max-height: 38px; padding: 0; color: #f5f7f8;
+                }
+                #playBtn[playing="true"] {
+                    background: #10b981; border-color: #10b981; color: #02140d;
+                }
+                QProgressBar { background: rgba(255, 255, 255, 0.05); border: none; border-radius: 2px; }
+                QProgressBar::chunk { background: #10b981; border-radius: 2px; }
+                QScrollArea { background: transparent; border: none; }
+            """)
+
+            self.timer = QTimer(self)
+            self.timer.setSingleShot(True)
+            self.timer.timeout.connect(self.show_reminder)
+
+            self.show_reminder()
+
+        def persist(self):
+            write_json(STATE, self.progress.to_record())
+
+        def center(self):
+            self.adjustSize()
+            screen = QGuiApplication.primaryScreen().availableGeometry()
+            self.move(
+                screen.x() + (screen.width() - self.width()) // 2,
+                screen.y() + (screen.height() - self.height()) // 2,
+            )
+
+        def refresh(self):
+            cfg = load_config()
+            verse = verses[self.progress.number - 1]
+            surah_total = surah_totals.get(verse["surah_number"], 1)
+            self.surah_name_label.setText(verse["surah_name"])
+            self.surah_pos_label.setText(f'{to_arabic_digits(verse["ayah"])} / {to_arabic_digits(surah_total)}')
+            daily = self.progress.daily_count_today()
+            target = cfg["daily_target"]
+            streak = self.progress.current_streak()
+            self.daily_label.setText(f"{daily} / {target}")
+            self.streak_label.setText(f"{streak} أيام" if streak else "ابدأ اليوم")
+            self.overall_label.setText(f"{self.progress.percent_read:.2f}%")
+            self.progress_bar.setValue(self.progress.read_count)
+            self.arabic.setText(f'{verse["arabic"]}  ﴿{to_arabic_digits(verse["ayah"])}﴾')
+            self.tafsir_text.setText(verse.get("tafsir", ""))
+
+            if daily >= target:
+                self.milestone_label.setText(f"ما شاء الله — أكملت وردك اليومي ({target} آيات)")
+                self.milestone_label.show()
+            elif verse["ayah"] == surah_total:
+                self.milestone_label.setText(f"آخر آية في {verse['surah_name']} — ما شاء الله")
+                self.milestone_label.show()
+            else:
+                self.milestone_label.hide()
+            self.center()
+
+        def schedule(self, delay_seconds=None):
+            interval = int(delay_seconds) if delay_seconds is not None else load_config()["interval_seconds"]
+            self.timer.start(interval * 1000)
+
+        def show_reminder(self):
+            self.progress.on_reminder(visible=self.isVisible())
+            self.tafsir_open = False
+            self.tafsir_frame.hide()
+            self.tafsir_btn.setProperty("active", False)
+            self.tafsir_btn.style().polish(self.tafsir_btn)
+            self.refresh()
+            self.persist()
+            self.show()
+
+        def confirm_reading(self):
+            self.stop_audio()
+            self.progress.mark_read()
+            self.persist()
+            self.refresh()
+            self.hide()
+            self.schedule(load_config()["interval_seconds"])
+
+        def read_and_next(self):
+            self.stop_audio()
+            self.progress.mark_read()
+            self.progress.advance()
+            self.persist()
+            self.tafsir_open = False
+            self.tafsir_frame.hide()
+            self.tafsir_btn.setProperty("active", False)
+            self.tafsir_btn.style().polish(self.tafsir_btn)
+            self.refresh()
+            self.schedule(load_config()["interval_seconds"])
+
+        def snooze(self):
+            self.stop_audio()
+            self.hide()
+            self.schedule(load_config()["snooze_seconds"])
+
+        def copy_verse(self):
+            verse = verses[self.progress.number - 1]
+            text = f'{verse["arabic"]} ({verse["surah_name"]}: {verse["ayah"]})'
+            QApplication.clipboard().setText(text)
+            self.copy_btn.setText("✓")
+            QTimer.singleShot(1500, lambda: self.copy_btn.setText("⧉"))
+
+        def toggle_tafsir(self):
+            self.tafsir_open = not self.tafsir_open
+            self.tafsir_frame.setVisible(self.tafsir_open)
+            self.tafsir_btn.setProperty("active", self.tafsir_open)
+            self.tafsir_btn.style().polish(self.tafsir_btn)
+            self.center()
+
+        def select_reciter(self, code, label_text):
+            self.selected_reciter = code
+            self.reciter_btn.setText(f"▾  {label_text}")
+            cfg = load_config()
+            cfg["reciter"] = code
+            self.config = cfg
+            write_json(CONFIG, cfg)
+            if self.playing:
+                self.stop_audio()
+                self.toggle_audio()
+
+        def stop_audio(self):
+            self.audio_token += 1
+            self.playing = False
+            self.player.stop()
+            self.play_btn.setText("▶")
+            self.play_btn.setProperty("playing", False)
+            self.play_btn.style().polish(self.play_btn)
+
+        def toggle_audio(self):
+            if self.playing:
+                self.stop_audio()
+                return
+            reciter = self.selected_reciter or "ar.minshawi"
+            number = self.progress.number
+            cache_path = AUDIO_CACHE / reciter / f"{number}.mp3"
+            self.playing = True
+            self.audio_token += 1
+            token = self.audio_token
+            self.play_btn.setText("…")
+
+            def fetch():
+                try:
+                    if not cache_path.exists():
+                        cache_path.parent.mkdir(parents=True, exist_ok=True)
+                        url = f"https://cdn.islamic.network/quran/audio/128/{reciter}/{number}.mp3"
+                        tmp = cache_path.with_suffix(".tmp")
+                        req = urllib.request.Request(url, headers={"User-Agent": "jisr-quran-reminder/1.0"})
+                        with urllib.request.urlopen(req, timeout=15) as resp:
+                            tmp.write_bytes(resp.read())
+                        tmp.replace(cache_path)
+                    self.bridge.ready.emit(token, str(cache_path))
+                except Exception:
+                    self.bridge.failed.emit(token)
+
+            threading.Thread(target=fetch, daemon=True).start()
+
+        def _start_playback(self, token, path_str):
+            if token != self.audio_token or not self.playing:
+                return
+            self.player.setSource(QUrl.fromLocalFile(path_str))
+            self.player.play()
+            self.play_btn.setText("❚❚")
+            self.play_btn.setProperty("playing", True)
+            self.play_btn.style().polish(self.play_btn)
+
+        def _on_audio_failed(self, token):
+            if token == self.audio_token:
+                self.stop_audio()
+
+        def _on_media_status(self, status):
+            if status == QMediaPlayer.MediaStatus.EndOfMedia:
+                self.stop_audio()
+
+    win = ReminderWindow()  # noqa: F841
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    run_qt()
