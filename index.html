@@ -585,6 +585,32 @@
   .feat h4 { font-size: 15px; font-weight: 600; margin-bottom: 5px; }
   .feat p { font-size: 13px; color: var(--slate); font-weight: 300; }
 
+  /* Open Source Developer Callout */
+  .oss-card {
+    background: linear-gradient(135deg, rgba(61, 255, 139, 0.06), rgba(24, 34, 51, 0.75) 55%);
+    border: 1px solid var(--mint-border);
+    border-radius: 20px;
+    padding: 28px 30px;
+    margin-bottom: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .oss-card h3 { font-size: 19px; font-weight: 700; margin-bottom: 6px; }
+  .oss-card p { font-size: 13.5px; color: var(--slate); font-weight: 300; max-width: 600px; }
+  .oss-card .btn-secondary {
+    border-color: var(--mint-border);
+    color: var(--mint);
+    white-space: nowrap;
+  }
+  .oss-card .btn-secondary:hover {
+    background: var(--mint);
+    color: var(--mint-dark);
+    border-color: var(--mint);
+  }
+
   /* Footer */
   footer {
     border-top: 1px solid var(--border);
@@ -826,6 +852,19 @@
         <p>كل إصدار جديد على GitHub Releases يظهر هنا تلقائياً دون أي تعديل يدوي.</p>
       </div>
     </div>
+  </section>
+
+  <!-- Open Source / Developers -->
+  <section class="oss-card">
+    <div>
+      <h3>مفتوح المصدر وقابل للتعديل</h3>
+      <p>
+        لو أنت مبرمج وحابب تعدّل على التصميم، تضيف مميزات، أو تساهم في تطوير التطبيق لـ Windows أو macOS أو Linux — الريبو متاحة بالكامل على GitHub وتقدر تعمل Fork وتعدّل براحتك.
+      </p>
+    </div>
+    <a class="btn-secondary" href="https://github.com/mohamedmagdy233/quran-reminder" target="_blank" rel="noopener">
+      افتح الريبو على GitHub
+    </a>
   </section>
 
   <footer>
