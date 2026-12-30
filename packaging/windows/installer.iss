@@ -1,0 +1,35 @@
+#define MyAppName "Quran Reminder"
+#define MyAppVersion "1.0.0"
+#define MyAppPublisher "Quran Reminder"
+#define MyAppExeName "QuranReminder.exe"
+
+[Setup]
+AppId={{7E8A5C92-4B21-4C9A-9D1E-515552414E52}}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+DefaultDirName={localappdata}\Programs\QuranReminder
+DefaultGroupName={#MyAppName}
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+OutputDir=..\..\release
+OutputBaseFilename=QuranReminder-Setup
+Compression=lzma
+SolidCompression=yes
+WizardStyle=modern
+
+[Files]
+Source: "..\..\dist\QuranReminder\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "QuranReminder"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent

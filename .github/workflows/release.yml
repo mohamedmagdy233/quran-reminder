@@ -1,0 +1,197 @@
+name: Build & Release Installers
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Windows Installer (.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download bundled Arabic fonts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "fonts\Alexandria", "fonts\ArefRuqaa" | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/google/fonts/raw/main/ofl/alexandria/Alexandria%5Bwght%5D.ttf" -OutFile "fonts\Alexandria\Alexandria.ttf"
+          Invoke-WebRequest -Uri "https://github.com/google/fonts/raw/main/ofl/arefruqaa/ArefRuqaa-Regular.ttf" -OutFile "fonts\ArefRuqaa\ArefRuqaa-Regular.ttf"
+          Invoke-WebRequest -Uri "https://github.com/google/fonts/raw/main/ofl/arefruqaa/ArefRuqaa-Bold.ttf" -OutFile "fonts\ArefRuqaa\ArefRuqaa-Bold.ttf"
+
+      - name: Install build dependencies
+        run: python -m pip install --upgrade pip pyinstaller PySide6
+
+      - name: Build Windows app with PyInstaller
+        run: |
+          pyinstaller --noconfirm --windowed --name "QuranReminder" ^
+            --add-data "data;data" ^
+            --add-data "fonts;fonts" ^
+            --add-data "progress.py;." ^
+            --paths . ^
+            platforms/windows/run.py
+
+      - name: Compile Inno Setup installer (.exe)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y
+          }
+          & $iscc "packaging\windows\installer.iss"
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: release/QuranReminder-Setup.exe
+
+  build-macos:
+    name: macOS Installer (.dmg)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download bundled Arabic fonts
+        run: |
+          mkdir -p fonts/Alexandria fonts/ArefRuqaa
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/alexandria/Alexandria%5Bwght%5D.ttf" -o fonts/Alexandria/Alexandria.ttf
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/arefruqaa/ArefRuqaa-Regular.ttf" -o fonts/ArefRuqaa/ArefRuqaa-Regular.ttf
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/arefruqaa/ArefRuqaa-Bold.ttf" -o fonts/ArefRuqaa/ArefRuqaa-Bold.ttf
+
+      - name: Install build dependencies
+        run: python3 -m pip install --upgrade pip pyinstaller PySide6
+
+      - name: Build macOS .app bundle
+        run: |
+          pyinstaller --noconfirm --windowed --name "QuranReminder" \
+            --osx-bundle-identifier "com.jisr.quran-reminder" \
+            --add-data "data:data" \
+            --add-data "fonts:fonts" \
+            --add-data "progress.py:." \
+            --paths . \
+            platforms/macos/run.py
+
+      - name: Create macOS DMG installer
+        run: |
+          mkdir -p release dmg_stage
+          cp -R dist/QuranReminder.app dmg_stage/
+          ln -s /Applications dmg_stage/Applications
+          hdiutil create -volname "Quran Reminder" -srcfolder dmg_stage -ov -format UDZO release/QuranReminder-macOS.dmg
+
+      - name: Upload macOS installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-installer
+          path: release/QuranReminder-macOS.dmg
+
+  build-linux:
+    name: Linux Installer (.deb)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download bundled Arabic fonts
+        run: |
+          mkdir -p fonts/Alexandria fonts/ArefRuqaa
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/alexandria/Alexandria%5Bwght%5D.ttf" -o fonts/Alexandria/Alexandria.ttf
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/arefruqaa/ArefRuqaa-Regular.ttf" -o fonts/ArefRuqaa/ArefRuqaa-Regular.ttf
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/arefruqaa/ArefRuqaa-Bold.ttf" -o fonts/ArefRuqaa/ArefRuqaa-Bold.ttf
+
+      - name: Build .deb package
+        run: |
+          set -e
+          PKG="pkg_root"
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then VERSION="1.0.0"; fi
+
+          mkdir -p \
+            "$PKG/DEBIAN" \
+            "$PKG/opt/quran-reminder/data" \
+            "$PKG/usr/bin" \
+            "$PKG/usr/share/applications" \
+            "$PKG/usr/share/fonts/truetype/quran-reminder" \
+            "$PKG/etc/xdg/autostart" \
+            release
+
+          cp app.py ui.py progress.py "$PKG/opt/quran-reminder/"
+          cp data/verses.json "$PKG/opt/quran-reminder/data/"
+          cp fonts/Alexandria/Alexandria.ttf "$PKG/usr/share/fonts/truetype/quran-reminder/"
+          cp fonts/ArefRuqaa/ArefRuqaa-Regular.ttf fonts/ArefRuqaa/ArefRuqaa-Bold.ttf "$PKG/usr/share/fonts/truetype/quran-reminder/"
+
+          cat > "$PKG/usr/bin/quran-reminder" << 'EOF'
+          #!/bin/sh
+          exec /usr/bin/python3 /opt/quran-reminder/app.py "$@"
+          EOF
+          chmod 755 "$PKG/usr/bin/quran-reminder"
+
+          cat > "$PKG/usr/share/applications/quran-reminder.desktop" << 'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Quran Reminder
+          Name[ar]=آية من القرآن
+          Comment=Calm offline Quran reminder overlay
+          Exec=/usr/bin/quran-reminder --run
+          Terminal=false
+          Categories=Utility;
+          EOF
+
+          cp "$PKG/usr/share/applications/quran-reminder.desktop" "$PKG/etc/xdg/autostart/quran-reminder.desktop"
+
+          cat > "$PKG/DEBIAN/control" << EOF
+          Package: quran-reminder
+          Version: $VERSION
+          Section: utils
+          Priority: optional
+          Architecture: all
+          Depends: python3, python3-gi, gir1.2-gtk-3.0, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-good, gstreamer1.0-plugins-base
+          Maintainer: Quran Reminder
+          Description: Calm offline Quran desktop reminder with daily goal, tafsir, and cached audio
+          EOF
+
+          cat > "$PKG/DEBIAN/postinst" << 'EOF'
+          #!/bin/sh
+          command -v fc-cache >/dev/null 2>&1 && fc-cache -f /usr/share/fonts/truetype/quran-reminder || true
+          exit 0
+          EOF
+          chmod 755 "$PKG/DEBIAN/postinst"
+
+          dpkg-deb --build "$PKG" "release/QuranReminder-Linux.deb"
+
+      - name: Upload Linux installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-installer
+          path: release/QuranReminder-Linux.deb
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos, build-linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/QuranReminder-Setup.exe
+            artifacts/QuranReminder-macOS.dmg
+            artifacts/QuranReminder-Linux.deb
