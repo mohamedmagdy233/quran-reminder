@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>معاينة تصميم Quran Reminder — v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700&family=Amiri+Quran&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-canvas: #030304;
+    --bg-card: #000000;
+    --bg-dock: #0b0c0d;
+    --border-subtle: rgba(255, 255, 255, 0.07);
+    --border-hover: rgba(255, 255, 255, 0.14);
+    --text-primary: #f5f7f8;
+    --text-secondary: #a8b0b8;
+    --text-muted: #5c656e;
+    --emerald: #10b981;
+    --emerald-deep: #0e7a5a;
+    --gold: #d4af37;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    min-height: 100vh;
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: 'Alexandria', system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 28px 20px;
+    gap: 20px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Preview controls (not part of the real app) */
+  .preview-bar {
+    display: flex;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid var(--border-subtle);
+    padding: 5px;
+    border-radius: 999px;
+  }
+  .preview-bar button {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-family: 'Alexandria', sans-serif;
+    font-size: 11.5px;
+    font-weight: 400;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .preview-bar button:hover { color: #fff; }
+  .preview-bar button.active {
+    background: rgba(16, 185, 129, 0.14);
+    color: var(--emerald);
+  }
+
+  /* ===== MINIMAL PITCH-BLACK CARD ===== */
+  .card {
+    width: 100%;
+    max-width: 880px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 28px;
+    padding: 28px 40px 26px;
+    box-shadow: 0 40px 100px rgba(0, 0, 0, 0.95);
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Ultra-subtle top hairline glow */
+  .card::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 28%; right: 28%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(16, 185, 129, 0.45), transparent);
+  }
+
+  /* 1. Top Meta Bar (minimal, single row) */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 10px;
+  }
+
+  .surah-meta {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .surah-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: 0.1px;
+  }
+  .surah-pos {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+
+  .stats {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+  .stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .stat svg {
+    width: 13.5px;
+    height: 13.5px;
+    opacity: 0.85;
+  }
+  .stat.streak { color: var(--gold); }
+  .stat.daily { color: var(--emerald); }
+  .stat.overall { color: var(--text-muted); font-weight: 400; }
+
+  /* Optional Milestone whisper banner */
+  .milestone {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #e9cf74;
+    background: rgba(212, 175, 55, 0.08);
+    border: 1px solid rgba(212, 175, 55, 0.18);
+    border-radius: 999px;
+    padding: 6px 16px;
+    width: fit-content;
+    margin: 14px auto 0;
+  }
+  .milestone.show { display: flex; }
+
+  /* 2. Hero Verse Area */
+  .verse-area {
+    padding: 48px 16px 34px;
+    text-align: center;
+    min-height: 210px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .verse {
+    font-family: 'Amiri Quran', 'Noto Naskh Arabic', serif;
+    font-size: 38px;
+    line-height: 2.25;
+    color: #ffffff;
+    max-width: 760px;
+    font-weight: 400;
+  }
+  .ayah-num {
+    font-family: 'Amiri Quran', serif;
+    font-size: 26px;
+    color: rgba(212, 175, 55, 0.8);
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+
+  /* Subtle Geometric Ornament */
+  .ornament {
+    margin-top: 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 180px;
+    opacity: 0.45;
+  }
+  .ornament::before,
+  .ornament::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+  }
+  .ornament svg {
+    width: 12px;
+    height: 12px;
+    color: var(--emerald);
+  }
+
+  /* Optional Tafsir (borderless whisper surface) */
+  .tafsir-wrap {
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: max-height 0.35s ease, opacity 0.25s ease, margin 0.3s ease;
+    max-width: 720px;
+    margin: 0 auto;
+    text-align: center;
+  }
+  .tafsir-wrap.open {
+    max-height: 180px;
+    opacity: 1;
+    margin: 0 auto 24px;
+  }
+  .tafsir-text {
+    font-size: 13.5px;
+    font-weight: 300;
+    line-height: 2;
+    color: var(--text-secondary);
+    padding: 14px 20px;
+    background: rgba(255, 255, 255, 0.025);
+    border-radius: 16px;
+  }
+  .tafsir-tag {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--emerald);
+    margin-bottom: 6px;
+    opacity: 0.9;
+  }
+
+  /* 3. Unified Minimal Dock */
+  .dock {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--bg-dock);
+    border: 1px solid var(--border-subtle);
+    border-radius: 18px;
+    padding: 7px 10px;
+  }
+
+  .dock-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Play circle button */
+  .icon-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    position: relative;
+  }
+  .icon-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+  .icon-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #fff;
+  }
+  .icon-btn.active {
+    background: rgba(16, 185, 129, 0.12);
+    color: var(--emerald);
+    border-color: rgba(16, 185, 129, 0.25);
+  }
+
+  .icon-btn.play {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
+    border-radius: 50%;
+    width: 36px;
+    height: 36px;
+  }
+  .icon-btn.play:hover {
+    background: rgba(16, 185, 129, 0.16);
+    color: var(--emerald);
+  }
+  .icon-btn.play.playing {
+    background: var(--emerald);
+    color: #000;
+    box-shadow: 0 0 18px rgba(16, 185, 129, 0.35);
+  }
+
+  /* Minimal Reciter Select */
+  .reciter-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .reciter-select {
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    color: var(--text-secondary);
+    font-family: 'Alexandria', sans-serif;
+    font-size: 12.5px;
+    font-weight: 400;
+    padding: 8px 10px 8px 26px;
+    cursor: pointer;
+    outline: none;
+    transition: all 0.18s ease;
+  }
+  .reciter-select:hover,
+  .reciter-select:focus {
+    background: rgba(255, 255, 255, 0.05);
+    color: #fff;
+  }
+  .reciter-select option {
+    background: #0b0c0d;
+    color: #f5f7f8;
+  }
+  .chevron {
+    position: absolute;
+    left: 8px;
+    pointer-events: none;
+    width: 13px;
+    height: 13px;
+    color: var(--text-muted);
+  }
+
+  /* Divider dot inside dock */
+  .dock-sep {
+    width: 1px;
+    height: 18px;
+    background: var(--border-subtle);
+    margin: 0 4px;
+  }
+
+  /* Primary Read Button */
+  .btn-read {
+    height: 38px;
+    border: none;
+    border-radius: 12px;
+    background: var(--emerald-deep);
+    color: #ffffff;
+    font-family: 'Alexandria', sans-serif;
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 0 18px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .btn-read svg { width: 16px; height: 16px; }
+  .btn-read:hover {
+    background: var(--emerald);
+    color: #02140d;
+    box-shadow: 0 0 24px rgba(16, 185, 129, 0.3);
+  }
+
+  /* Hairline Quran Progress along bottom edge of card */
+  .edge-progress {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .edge-progress-fill {
+    height: 100%;
+    width: 10.28%;
+    background: linear-gradient(90deg, var(--emerald-deep), var(--emerald));
+    transition: width 0.5s ease;
+  }
+
+  /* Equalizer pulse next to reciter when playing */
+  .eq {
+    display: none;
+    align-items: flex-end;
+    gap: 2px;
+    height: 11px;
+    margin-right: 4px;
+  }
+  .eq.show { display: inline-flex; }
+  .eq span {
+    width: 2px;
+    background: var(--emerald);
+    border-radius: 2px;
+    animation: eqPulse 0.75s infinite ease-in-out;
+  }
+  .eq span:nth-child(2) { animation-delay: 0.15s; }
+  .eq span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes eqPulse {
+    0%, 100% { height: 3px; }
+    50% { height: 11px; }
+  }
+
+  .caption {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-weight: 300;
+  }
+
+  @media (max-width: 680px) {
+    .card { padding: 22px 20px 22px; }
+    .verse { font-size: 28px; }
+    .dock { flex-wrap: wrap; justify-content: center; }
+    .stats { gap: 10px; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- Preview Switcher -->
+  <div class="preview-bar">
+    <button onclick="toggleTafsir()" id="pv-tafsir">أفهم</button>
+    <button onclick="toggleMilestone()" id="pv-milestone">رسالة إنجاز</button>
+    <button onclick="toggleGroup()" id="pv-group">آيات قصيرة مجمّعة</button>
+  </div>
+
+  <!-- ===== POPUP CARD v2 ===== -->
+  <div class="card">
+
+    <!-- Top Meta Bar -->
+    <div class="topbar">
+      <div class="surah-meta">
+        <span class="surah-name" id="surah-name">سورة النساء</span>
+        <span class="surah-pos" id="surah-pos">١٤٩ / ١٧٦</span>
+      </div>
+
+      <div class="stats">
+        <span class="stat streak" title="سلسلة الأيام المتتالية">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2c.5 3.5 3.5 5 3.5 8.5a3.5 3.5 0 0 1-7 0c0-1.5.5-2.8 1.3-3.9-.2 1.2.4 2.1 1.2 2.4-.5-2.5.2-4.8 1-7z"/>
+            <path d="M12 22a7 7 0 0 0 7-7c0-2.8-1.4-4.9-3-6.5"/>
+          </svg>
+          5 أيام
+        </span>
+        <span class="stat daily" title="الهدف اليومي" id="daily-stat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+          4 / 10
+        </span>
+        <span class="stat overall" title="نسبة ختمة المصحف">10.28%</span>
+      </div>
+    </div>
+
+    <!-- Optional Milestone Pill -->
+    <div class="milestone" id="milestone">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3l1.9 5.8h6.1l-4.9 3.6 1.9 5.8-5-3.6-5 3.6 1.9-5.8-4.9-3.6h6.1z"/>
+      </svg>
+      <span>ما شاء الله — أكملت وردك اليومي</span>
+    </div>
+
+    <!-- Hero Verse -->
+    <div class="verse-area">
+      <div class="verse" id="verse-text">
+        إِن تُبْدُوا۟ خَيْرًا أَوْ تُخْفُوهُ أَوْ تَعْفُوا۟ عَن سُوٓءٍۢ فَإِنَّ ٱللَّهَ كَانَ عَفُوًّۭا قَدِيرًا<span class="ayah-num">﴿١٤٩﴾</span>
+      </div>
+
+      <div class="ornament">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+          <rect x="6" y="6" width="12" height="12" transform="rotate(45 12 12)"/>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Optional Tafsir -->
+    <div class="tafsir-wrap" id="tafsir-wrap">
+      <div class="tafsir-text">
+        <span class="tafsir-tag">أفهم · التفسير الميسّر</span>
+        نَدَب الله تعالى إلى العفو، ومهَّد له بأنَّ المؤمن: إمَّا أن يُظهر الخير، وإمَّا أن يُخفيه، وكذلك مع الإساءة: إما أن يظهرها في حال الانتصاف من المسيء، وإما أن يعفو ويصفح، والعفوُ أفضلُ؛ فإن من صفاته تعالى العفو عن عباده مع قدرته عليهم.
+      </div>
+    </div>
+
+    <!-- Single Minimal Dock -->
+    <div class="dock">
+      <!-- Audio Controls -->
+      <div class="dock-group">
+        <button class="icon-btn play" id="btn-play" onclick="togglePlay()" title="استماع للآية">
+          <svg id="play-icon" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8.5 5.5v13l10-6.5z"/>
+          </svg>
+        </button>
+
+        <span class="eq" id="eq"><span></span><span></span><span></span></span>
+
+        <div class="reciter-wrap">
+          <select class="reciter-select" id="reciter-select" aria-label="اختر القارئ">
+            <option value="ar.minshawi" selected>المنشاوي</option>
+            <option value="ar.husary">الحصري</option>
+            <option value="ar.alafasy">العفاسي</option>
+            <option value="ar.abdulbasitmurattal">عبد الباسط</option>
+            <option value="ar.mahermuaiqly">ماهر المعيقلي</option>
+            <option value="ar.yasser_ad-dussary">ياسر الدوسري</option>
+          </select>
+          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </div>
+
+        <span class="dock-sep"></span>
+
+        <button class="icon-btn" id="btn-tafsir" onclick="toggleTafsir()" title="أفهم — التفسير الميسّر">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Cycle Action Controls -->
+      <div class="dock-group">
+        <button class="icon-btn" title="تأجيل 10 دقائق">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="13" r="8"/>
+            <path d="M12 9v4l2.5 1.5"/>
+            <path d="M5 3L2 6"/>
+            <path d="M22 6l-3-3"/>
+          </svg>
+        </button>
+
+        <button class="icon-btn" title="آية كمان">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="19" y1="12" x2="5" y2="12"/>
+            <polyline points="11 18 5 12 11 6"/>
+          </svg>
+        </button>
+
+        <span class="dock-sep"></span>
+
+        <button class="btn-read" onclick="simulateRead()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+          قرأت
+        </button>
+      </div>
+    </div>
+
+    <!-- Hairline Progress on Bottom Edge -->
+    <div class="edge-progress">
+      <div class="edge-progress-fill" id="edge-fill"></div>
+    </div>
+  </div>
+
+  <div class="caption">خط الإسكندرية للواجهة · خط الآية القرآنية كما هو · اضغط الأزرار للتجربة</div>
+
+<script>
+  let playing = false;
+  let grouped = false;
+  let daily = 4;
+
+  function toggleTafsir() {
+    const open = document.getElementById('tafsir-wrap').classList.toggle('open');
+    document.getElementById('btn-tafsir').classList.toggle('active', open);
+    document.getElementById('pv-tafsir').classList.toggle('active', open);
+  }
+
+  function toggleMilestone() {
+    const show = document.getElementById('milestone').classList.toggle('show');
+    document.getElementById('pv-milestone').classList.toggle('active', show);
+  }
+
+  function togglePlay() {
+    playing = !playing;
+    document.getElementById('btn-play').classList.toggle('playing', playing);
+    document.getElementById('eq').classList.toggle('show', playing);
+    document.getElementById('play-icon').innerHTML = playing
+      ? '<rect x="6.5" y="5.5" width="3.5" height="13" rx="1"/><rect x="14" y="5.5" width="3.5" height="13" rx="1"/>'
+      : '<path d="M8.5 5.5v13l10-6.5z"/>';
+  }
+
+  function toggleGroup() {
+    grouped = !grouped;
+    document.getElementById('pv-group').classList.toggle('active', grouped);
+    if (grouped) {
+      document.getElementById('surah-name').textContent = 'سورة الضحى';
+      document.getElementById('surah-pos').textContent = '١–٣ / ١١';
+      document.getElementById('verse-text').innerHTML =
+        'وَٱلضُّحَىٰ<span class="ayah-num">﴿١﴾</span> وَٱلَّيْلِ إِذَا سَجَىٰ<span class="ayah-num">﴿٢﴾</span> مَا وَدَّعَكَ رَبُّكَ وَمَا قَلَىٰ<span class="ayah-num">﴿٣﴾</span>';
+    } else {
+      document.getElementById('surah-name').textContent = 'سورة النساء';
+      document.getElementById('surah-pos').textContent = '١٤٩ / ١٧٦';
+      document.getElementById('verse-text').innerHTML =
+        'إِن تُبْدُوا۟ خَيْرًا أَوْ تُخْفُوهُ أَوْ تَعْفُوا۟ عَن سُوٓءٍۢ فَإِنَّ ٱللَّهَ كَانَ عَفُوًّۭا قَدِيرًا<span class="ayah-num">﴿١٤٩﴾</span>';
+    }
+  }
+
+  function simulateRead() {
+    daily = Math.min(10, daily + 1);
+    document.getElementById('daily-stat').lastChild.textContent = ` ${daily} / 10`;
+    document.getElementById('edge-fill').style.width = `${10.28 + (daily - 4) * 0.4}%`;
+    if (daily === 10) document.getElementById('milestone').classList.add('show');
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,799 @@
+#!/usr/bin/env python3
+"""A minimal pitch-black Quran overlay with daily target, streak, Al-Muyassar tafsir, and cached audio."""
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from progress import ReadingProgress, TOTAL_AYAHS
+
+HOME = Path.home()
+ROOT = Path(__file__).resolve().parent / "data"
+CONFIG = HOME / ".config/jisr-quran/config.json"
+STATE = HOME / ".local/state/jisr-quran/state.json"
+STATUS = STATE.with_name("status.json")
+AUDIO_CACHE = HOME / ".cache/jisr-quran/audio"
+SERVICE = "jisr-quran.service"
+
+RECITERS = [
+    ("ar.minshawi", "المنشاوي"),
+    ("ar.husary", "الحصري"),
+    ("ar.alafasy", "العفاسي"),
+    ("ar.abdulbasitmurattal", "عبد الباسط"),
+    ("ar.mahermuaiqly", "ماهر المعيقلي"),
+    ("ar.yasser_ad-dussary", "ياسر الدوسري"),
+]
+
+DEFAULT_CONFIG = {
+    "enabled": True,
+    "daily_target": 10,
+    "window_hours": 8,
+    "interval_seconds": 2880,   # 8h / 10 ayahs = 48 minutes
+    "snooze_seconds": 600,      # 10 minutes auto-snooze
+    "reciter": "ar.minshawi",   # Default: محمد صديق المنشاوي
+}
+
+
+def load_config():
+    value = dict(DEFAULT_CONFIG)
+    if CONFIG.exists():
+        try:
+            loaded = json.loads(CONFIG.read_text())
+            if isinstance(loaded, dict):
+                value.update(loaded)
+        except (ValueError, OSError):
+            pass
+    value["daily_target"] = max(1, int(value.get("daily_target", 10)))
+    value["window_hours"] = max(1, int(value.get("window_hours", 8)))
+    value["snooze_seconds"] = max(30, int(value.get("snooze_seconds", 600)))
+    if "interval_seconds" not in value or int(value["interval_seconds"]) <= 0:
+        value["interval_seconds"] = int((value["window_hours"] * 3600) / value["daily_target"])
+    else:
+        value["interval_seconds"] = max(10, int(value["interval_seconds"]))
+    valid_reciters = {code for code, _ in RECITERS}
+    if value.get("reciter") not in valid_reciters:
+        value["reciter"] = "ar.minshawi"
+    return value
+
+
+def write_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+    temporary.replace(path)
+
+
+def to_arabic_digits(number):
+    return str(number).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+
+
+def control(mode):
+    if mode == "--status":
+        value = json.loads(STATUS.read_text()) if STATUS.exists() else {"running": False}
+        progress = ReadingProgress.from_record(json.loads(STATE.read_text()) if STATE.exists() else {})
+        value.update({
+            "read_count": progress.read_count,
+            "daily_count": progress.daily_count_today(),
+            "streak": progress.current_streak(),
+            "percent_read": progress.percent_read,
+            "number": progress.number,
+        })
+        print(json.dumps(value, ensure_ascii=False, indent=2))
+        return
+    if mode == "--stop":
+        config = load_config()
+        config["enabled"] = False
+        write_json(CONFIG, config)
+        subprocess.run(["systemctl", "--user", "stop", SERVICE], check=True)
+        return
+    if mode == "--hide":
+        subprocess.run(["systemctl", "--user", "kill", "--signal=SIGUSR2", "--kill-whom=main", SERVICE], check=True)
+        return
+    if mode == "--restore" and not load_config()["enabled"]:
+        return
+    if mode not in ("--start", "--show", "--restore"):
+        raise SystemExit("Usage: jisr-quran [--show|--hide|--start|--stop|--status]")
+    config = load_config()
+    config["enabled"] = True
+    write_json(CONFIG, config)
+    names = [key for key in ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "NIRI_SOCKET", "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE") if key in os.environ]
+    if names:
+        subprocess.run(["systemctl", "--user", "import-environment", *names], check=True)
+    active = subprocess.run(["systemctl", "--user", "is-active", "--quiet", SERVICE]).returncode == 0
+    subprocess.run(["systemctl", "--user", "start", SERVICE], check=True)
+    if active and mode == "--show":
+        subprocess.run(["systemctl", "--user", "kill", "--signal=SIGUSR1", "--kill-whom=main", SERVICE], check=True)
+
+
+def run(test_callback=None):
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, GLib, Gtk, Pango
+
+    Gst = None
+    try:
+        gi.require_version("Gst", "1.0")
+        from gi.repository import Gst as _Gst
+        _Gst.init(None)
+        Gst = _Gst
+    except (ValueError, ImportError):
+        pass
+
+    GtkLayerShell = None
+    if os.environ.get("WAYLAND_DISPLAY"):
+        try:
+            gi.require_version("GtkLayerShell", "0.1")
+            from gi.repository import GtkLayerShell
+        except (ValueError, ImportError):
+            pass
+
+    from ui import IconButton, IslamicDivider, make_svg_image
+
+    Gtk.init([])
+    use_layer_shell = GtkLayerShell is not None and GtkLayerShell.is_supported()
+    data = json.loads((ROOT / "verses.json").read_text())
+    verses = data["verses"]
+    if len(verses) != 6236:
+        raise RuntimeError("Incomplete Quran data")
+
+    # Precompute surah ayah counts for local progress display
+    surah_totals = {}
+    for v in verses:
+        sn = v["surah_number"]
+        surah_totals[sn] = surah_totals.get(sn, 0) + 1
+
+    settings = Gtk.Settings.get_default()
+    settings.set_property("gtk-application-prefer-dark-theme", True)
+    css = Gtk.CssProvider()
+    css.load_from_data(b"""
+        window { background: transparent; }
+        #card {
+            background: #000000;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 26px;
+            padding: 26px 38px 20px 38px;
+        }
+        label { color: #f5f7f8; font-family: 'Alexandria', 'Noto Sans Arabic'; }
+        .surah-name { font-size: 14px; font-weight: 600; color: #f5f7f8; }
+        .surah-pos { font-size: 12px; font-weight: 400; color: #5c656e; }
+        .stat-streak { font-size: 12px; font-weight: 500; color: #d4af37; }
+        .stat-daily { font-size: 12px; font-weight: 500; color: #10b981; }
+        .stat-overall { font-size: 12px; font-weight: 400; color: #5c656e; }
+        .milestone {
+            font-size: 12.5px;
+            font-weight: 500;
+            color: #e9cf74;
+            background: rgba(212, 175, 55, 0.10);
+            border: 1px solid rgba(212, 175, 55, 0.22);
+            border-radius: 999px;
+            padding: 5px 16px;
+        }
+        .verse {
+            font-family: 'Aref Ruqaa', 'Noto Naskh Arabic';
+            font-size: 36px;
+            color: #ffffff;
+        }
+        #tafsir-card {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 16px;
+            padding: 12px 18px;
+        }
+        .tafsir-tag { font-size: 11px; font-weight: 600; color: #10b981; }
+        .tafsir-text { font-size: 13.5px; font-weight: 300; color: #cbd5e1; }
+        #dock {
+            background: #0b0c0d;
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            border-radius: 18px;
+            padding: 6px 10px;
+        }
+        .dock-sep { background: rgba(255, 255, 255, 0.08); min-width: 1px; min-height: 18px; }
+        button {
+            background-image: none;
+            background-color: transparent;
+            color: #cbd5e1;
+            border: 1px solid transparent;
+            border-radius: 12px;
+            padding: 8px 10px;
+            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-size: 12.5px;
+            box-shadow: none;
+            text-shadow: none;
+        }
+        button:hover { background-color: rgba(255, 255, 255, 0.07); color: #ffffff; }
+        button.icon-action { min-width: 38px; min-height: 36px; padding: 6px; border-radius: 12px; }
+        button.icon-active {
+            background-color: rgba(16, 185, 129, 0.14);
+            border-color: rgba(16, 185, 129, 0.30);
+        }
+        #play-btn {
+            background-image: none;
+            background-color: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            border-radius: 999px;
+            min-width: 38px;
+            min-height: 38px;
+            padding: 6px;
+        }
+        #play-btn:hover {
+            background-image: none;
+            background-color: rgba(16, 185, 129, 0.22);
+            border-color: rgba(16, 185, 129, 0.45);
+        }
+        #play-btn.playing {
+            background-image: none;
+            background-color: #10b981;
+            border-color: #10b981;
+        }
+        button.reciter-trigger {
+            background-image: none;
+            background-color: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            padding: 6px 12px;
+            min-height: 34px;
+            color: #e5e7eb;
+        }
+        button.reciter-trigger:hover,
+        button.reciter-trigger:checked {
+            background-image: none;
+            background-color: rgba(255, 255, 255, 0.09);
+            border-color: rgba(255, 255, 255, 0.18);
+            color: #ffffff;
+        }
+        button.reciter-trigger label {
+            color: #e5e7eb;
+            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-size: 12.5px;
+            font-weight: 400;
+        }
+        popover, popover.background {
+            background-image: none;
+            background-color: #0d0f11;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 14px;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85);
+            padding: 6px;
+        }
+        button.reciter-item {
+            background-image: none;
+            background-color: transparent;
+            border: none;
+            border-radius: 9px;
+            padding: 7px 14px;
+            min-width: 150px;
+        }
+        button.reciter-item label {
+            color: #cbd5e1;
+            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-size: 12.5px;
+        }
+        button.reciter-item:hover {
+            background-image: none;
+            background-color: rgba(16, 185, 129, 0.14);
+        }
+        button.reciter-item:hover label { color: #10b981; }
+        button.reciter-item.selected {
+            background-image: none;
+            background-color: rgba(16, 185, 129, 0.16);
+        }
+        button.reciter-item.selected label { color: #10b981; font-weight: 600; }
+        button.read-btn {
+            background-color: #0e7a5a;
+            color: #ffffff;
+            border-radius: 12px;
+            padding: 8px 18px;
+            font-weight: 500;
+            min-height: 36px;
+        }
+        button.read-btn label { color: #ffffff; font-family: 'Alexandria', 'Noto Sans Arabic'; font-size: 12.5px; font-weight: 500; }
+        button.read-btn:hover { background-color: #10b981; }
+        combobox button.combo {
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            color: #a8b0b8;
+            padding: 6px 10px;
+            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-size: 12.5px;
+        }
+        combobox button.combo:hover { background: rgba(255, 255, 255, 0.06); color: #ffffff; }
+        combobox cellview { color: #e5e7eb; font-family: 'Alexandria', 'Noto Sans Arabic'; font-size: 12.5px; }
+        menu { background: #0d0f11; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; padding: 4px; }
+        menuitem { color: #e5e7eb; font-family: 'Alexandria', 'Noto Sans Arabic'; font-size: 12.5px; padding: 6px 12px; border-radius: 8px; }
+        menuitem:hover { background: rgba(16, 185, 129, 0.16); color: #10b981; }
+        progressbar trough { background-color: rgba(255, 255, 255, 0.05); border: none; min-height: 3px; border-radius: 3px; }
+        progressbar progress { background-color: #10b981; border: none; min-height: 3px; border-radius: 3px; }
+        scrolledwindow { border: none; background: transparent; }
+        scrollbar { background: transparent; }
+        scrollbar slider { background: #262c30; border-radius: 6px; min-width: 4px; }
+        scrollbar slider:hover { background: #3f484e; }
+    """)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+
+    class Reminder:
+        def __init__(self):
+            self.progress = ReadingProgress.from_record(json.loads(STATE.read_text()) if STATE.exists() else {})
+            self.config = load_config()
+            self.visible = False
+            self.tafsir_open = False
+            self.animation = None
+            self.pending = None
+            self.timer = None
+            self.next_due = 0
+            self.playing = False
+            self.audio_token = 0
+            self.player = None
+            if Gst is not None:
+                self.player = Gst.ElementFactory.make("playbin", "quran-audio")
+                if self.player:
+                    bus = self.player.get_bus()
+                    bus.add_signal_watch()
+                    bus.connect("message::eos", self.on_audio_end)
+                    bus.connect("message::error", self.on_audio_end)
+
+            self.window = Gtk.Window(title="آية من القرآن")
+            self.window.set_decorated(False)
+            self.window.set_resizable(False)
+            self.window.set_accept_focus(False)
+            self.window.set_app_paintable(True)
+            self.window.set_visual(self.window.get_screen().get_rgba_visual())
+            if use_layer_shell:
+                GtkLayerShell.init_for_window(self.window)
+                GtkLayerShell.set_namespace(self.window, "jisr-quran-reminder")
+                GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.OVERLAY)
+                GtkLayerShell.set_keyboard_mode(self.window, GtkLayerShell.KeyboardMode.NONE)
+                GtkLayerShell.set_exclusive_zone(self.window, 0)
+            else:
+                self.window.set_keep_above(True)
+                self.window.set_skip_taskbar_hint(True)
+                self.window.set_skip_pager_hint(True)
+                self.window.set_position(Gtk.WindowPosition.CENTER_ALWAYS)
+
+            monitor = Gdk.Display.get_default().get_monitor(0)
+            geometry = monitor.get_geometry()
+            self.popup_width = min(1020, geometry.width - 80)
+            self.popup_height = min(460, geometry.height - 120)
+            self.window.set_default_size(self.popup_width, self.popup_height)
+
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+            card.set_direction(Gtk.TextDirection.LTR)
+            card.set_name("card")
+            card.set_size_request(self.popup_width, -1)
+            self.window.add(card)
+
+            # 1. Top Meta Bar
+            topbar = Gtk.Box(spacing=16)
+            topbar.set_direction(Gtk.TextDirection.LTR)
+
+            stats_box = Gtk.Box(spacing=14)
+            self.overall_label = Gtk.Label()
+            self.overall_label.get_style_context().add_class("stat-overall")
+            self.daily_label = Gtk.Label()
+            self.daily_label.get_style_context().add_class("stat-daily")
+            self.streak_label = Gtk.Label()
+            self.streak_label.get_style_context().add_class("stat-streak")
+            stats_box.pack_start(self.overall_label, False, False, 0)
+            stats_box.pack_start(self.daily_label, False, False, 0)
+            stats_box.pack_start(self.streak_label, False, False, 0)
+
+            surah_box = Gtk.Box(spacing=8)
+            self.surah_pos_label = Gtk.Label()
+            self.surah_pos_label.get_style_context().add_class("surah-pos")
+            self.surah_name_label = Gtk.Label()
+            self.surah_name_label.get_style_context().add_class("surah-name")
+            surah_box.pack_start(self.surah_pos_label, False, False, 0)
+            surah_box.pack_start(self.surah_name_label, False, False, 0)
+
+            topbar.pack_start(stats_box, False, False, 0)
+            topbar.pack_end(surah_box, False, False, 0)
+            card.pack_start(topbar, False, False, 0)
+
+            # Optional Milestone Pill
+            self.milestone_label = Gtk.Label()
+            self.milestone_label.get_style_context().add_class("milestone")
+            self.milestone_label.set_halign(Gtk.Align.CENTER)
+            self.milestone_label.set_no_show_all(True)
+            card.pack_start(self.milestone_label, False, False, 0)
+
+            # 2. Hero Verse + Optional Tafsir
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scroll.set_propagate_natural_height(True)
+            scroll.set_min_content_height(140)
+            scroll.set_max_content_height(max(200, self.popup_height - 170))
+            self.scroll = scroll
+
+            self.selected_reciter = self.config["reciter"]
+            self.copy_reset_timer = None
+            content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            content.set_margin_top(26)
+            content.set_margin_bottom(10)
+            self.arabic = self.label("verse", Pango.Alignment.CENTER)
+            self.arabic.set_max_width_chars(88)
+            content.pack_start(self.arabic, False, False, 0)
+            content.pack_start(IslamicDivider(), False, False, 0)
+
+            self.tafsir_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            self.tafsir_box.set_name("tafsir-card")
+            self.tafsir_box.set_margin_start(28)
+            self.tafsir_box.set_margin_end(28)
+            self.tafsir_box.set_no_show_all(True)
+            tafsir_tag = Gtk.Label(label="أفهم · التفسير الميسّر")
+            tafsir_tag.get_style_context().add_class("tafsir-tag")
+            self.tafsir_text = self.label("tafsir-text", Pango.Alignment.CENTER)
+            self.tafsir_text.set_max_width_chars(80)
+            self.tafsir_box.pack_start(tafsir_tag, False, False, 0)
+            self.tafsir_box.pack_start(self.tafsir_text, False, False, 0)
+            content.pack_start(self.tafsir_box, False, False, 0)
+
+            scroll.add(content)
+            card.pack_start(scroll, True, True, 0)
+
+            # 3. Unified Minimal Dock
+            dock = Gtk.Box(spacing=8)
+            dock.set_direction(Gtk.TextDirection.LTR)
+            dock.set_name("dock")
+
+            # Left side (primary actions): Read + Next + Snooze (10m)
+            left_group = Gtk.Box(spacing=6)
+            self.read_button = Gtk.Button()
+            self.read_button.get_style_context().add_class("read-btn")
+            read_inner = Gtk.Box(spacing=6)
+            read_inner.pack_start(Gtk.Label(label="قرأت"), False, False, 0)
+            read_inner.pack_start(make_svg_image('<polyline points="20 6 9 17 4 12"/>', color="#ffffff", size=15, stroke_width=2.4), False, False, 0)
+            self.read_button.add(read_inner)
+            self.read_button.set_tooltip_text("تمت القراءة — الآية التالية بعد الموعد المحدد")
+            self.read_button.connect("clicked", self.confirm_reading)
+
+            sep_left = Gtk.Box()
+            sep_left.get_style_context().add_class("dock-sep")
+
+            self.next_button = IconButton("next", "آية كمان — الانتقال للآية التالية الآن", color="#10b981", size=18)
+            self.next_button.connect("clicked", self.read_and_next)
+
+            self.snooze_button = IconButton("snooze", "تأجيل 10 دقائق", color="#a8b0b8", size=18)
+            self.snooze_button.connect("clicked", self.snooze)
+
+            self.copy_button = IconButton("copy", "نسخ الآية", color="#a8b0b8", size=17)
+            self.copy_button.connect("clicked", self.copy_verse)
+
+            left_group.pack_start(self.read_button, False, False, 0)
+            left_group.pack_start(sep_left, False, False, 2)
+            left_group.pack_start(self.next_button, False, False, 0)
+            left_group.pack_start(self.snooze_button, False, False, 0)
+            left_group.pack_start(self.copy_button, False, False, 0)
+
+            # Right side: Tafsir ("أفهم") + Custom Dark Reciter Dropdown + Play/Pause
+            right_group = Gtk.Box(spacing=8)
+            self.tafsir_button = IconButton("book", "أفهم — عرض التفسير الميسّر", color="#a8b0b8", size=17)
+            self.tafsir_button.connect("clicked", self.toggle_tafsir)
+
+            sep_right = Gtk.Box()
+            sep_right.get_style_context().add_class("dock-sep")
+
+            self.reciter_button = Gtk.MenuButton()
+            self.reciter_button.set_direction(Gtk.TextDirection.LTR)
+            self.reciter_button.get_style_context().add_class("reciter-trigger")
+            self.reciter_button.set_tooltip_text("اختر القارئ")
+            trigger_inner = Gtk.Box(spacing=6)
+            self.reciter_label = Gtk.Label(label=dict(RECITERS).get(self.selected_reciter, "المنشاوي"))
+            trigger_inner.pack_start(make_svg_image('<polyline points="6 9 12 15 18 9"/>', color="#7c8791", size=13, stroke_width=2.2), False, False, 0)
+            trigger_inner.pack_start(self.reciter_label, False, False, 0)
+            self.reciter_button.add(trigger_inner)
+
+            self.reciter_popover = Gtk.Popover.new(self.reciter_button)
+            self.reciter_popover.set_position(Gtk.PositionType.TOP)
+            pop_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            self.reciter_item_buttons = {}
+            for code, label_text in RECITERS:
+                item_btn = Gtk.Button()
+                item_btn.get_style_context().add_class("reciter-item")
+                if code == self.selected_reciter:
+                    item_btn.get_style_context().add_class("selected")
+                item_lbl = Gtk.Label(label=label_text)
+                item_lbl.set_xalign(1.0)
+                item_btn.add(item_lbl)
+                item_btn.connect("clicked", lambda _b, c=code, l=label_text: self.select_reciter(c, l))
+                pop_box.pack_start(item_btn, False, False, 0)
+                self.reciter_item_buttons[code] = item_btn
+            pop_box.show_all()
+            self.reciter_popover.add(pop_box)
+            self.reciter_button.set_popover(self.reciter_popover)
+
+            self.play_button = IconButton("play", "استماع للآية (يُحفظ أوفلاين)", color="#f5f7f8", size=15)
+            self.play_button.set_name("play-btn")
+            self.play_button.connect("clicked", self.toggle_audio)
+
+            right_group.pack_start(self.tafsir_button, False, False, 0)
+            right_group.pack_start(sep_right, False, False, 2)
+            right_group.pack_start(self.reciter_button, False, False, 0)
+            right_group.pack_start(self.play_button, False, False, 0)
+
+            dock.pack_start(left_group, False, False, 0)
+            dock.pack_end(right_group, False, False, 0)
+            card.pack_start(dock, False, False, 0)
+
+            # 4. Hairline Progress Bar
+            self.progress_bar = Gtk.ProgressBar()
+            card.pack_start(self.progress_bar, False, False, 0)
+
+            self.window.connect("delete-event", lambda *_: self.snooze() or True)
+            for sig, action in ((signal.SIGUSR1, self.show), (signal.SIGUSR2, self.hide)):
+                GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda callback=action: callback() or True)
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.shutdown)
+            self.show()
+            self.schedule()
+
+        def label(self, style, alignment, text=""):
+            lbl = Gtk.Label(label=text)
+            lbl.set_direction(Gtk.TextDirection.LTR)
+            lbl.set_line_wrap(True)
+            lbl.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            lbl.set_max_width_chars(64)
+            lbl.set_xalign(1 if alignment == Pango.Alignment.RIGHT else 0.5)
+            lbl.set_justify(Gtk.Justification.RIGHT if alignment == Pango.Alignment.RIGHT else Gtk.Justification.CENTER)
+            lbl.get_style_context().add_class(style)
+            return lbl
+
+        def status(self):
+            cfg = load_config()
+            write_json(STATUS, {
+                "running": True,
+                "visible": self.visible,
+                "number": self.progress.number,
+                "interval_seconds": cfg["interval_seconds"],
+                "snooze_seconds": cfg["snooze_seconds"],
+                "daily_target": cfg["daily_target"],
+                "daily_count": self.progress.daily_count_today(),
+                "streak": self.progress.current_streak(),
+                "reciter": cfg["reciter"],
+                "next_due_unix": self.next_due,
+                "edition": "quran-uthmani",
+                "tafsir_visible": self.tafsir_open,
+                "read_count": self.progress.read_count,
+                "percent_read": self.progress.percent_read,
+            })
+
+        def persist(self):
+            write_json(STATE, self.progress.to_record())
+
+        def refresh_progress(self):
+            cfg = load_config()
+            verse = verses[self.progress.number - 1]
+            surah_total = surah_totals.get(verse["surah_number"], 1)
+            self.surah_name_label.set_text(verse["surah_name"])
+            self.surah_pos_label.set_text(f'{to_arabic_digits(verse["ayah"])} / {to_arabic_digits(surah_total)}')
+            daily = self.progress.daily_count_today()
+            target = cfg["daily_target"]
+            streak = self.progress.current_streak()
+            self.daily_label.set_text(f"{daily} / {target}")
+            self.streak_label.set_text(f"{streak} أيام" if streak else "ابدأ اليوم")
+            self.overall_label.set_text(f"{self.progress.percent_read:.2f}%")
+            self.progress_bar.set_fraction(self.progress.read_count / TOTAL_AYAHS)
+
+            # Subtle milestone celebration
+            if daily >= target:
+                self.milestone_label.set_text(f"ما شاء الله — أكملت وردك اليومي ({target} آيات)")
+                self.milestone_label.show()
+            elif verse["ayah"] == surah_total:
+                self.milestone_label.set_text(f"آخر آية في {verse['surah_name']} — ما شاء الله")
+                self.milestone_label.show()
+            else:
+                self.milestone_label.hide()
+
+        def stop_audio(self):
+            self.audio_token += 1
+            self.playing = False
+            if self.player and Gst is not None:
+                self.player.set_state(Gst.State.NULL)
+            self.play_button.set_icon("play", color="#f5f7f8")
+            self.play_button.get_style_context().remove_class("playing")
+
+        def on_audio_end(self, *_):
+            GLib.idle_add(self.stop_audio)
+
+        def copy_verse(self, *_):
+            verse = verses[self.progress.number - 1]
+            text = f'{verse["arabic"]} ({verse["surah_name"]}: {verse["ayah"]})'
+            clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            clipboard.set_text(text, -1)
+            clipboard.store()
+            self.copy_button.set_icon("check", color="#10b981")
+            if self.copy_reset_timer:
+                GLib.source_remove(self.copy_reset_timer)
+            self.copy_reset_timer = GLib.timeout_add(1500, self._reset_copy_icon)
+
+        def _reset_copy_icon(self):
+            self.copy_reset_timer = None
+            self.copy_button.set_icon("copy", color="#a8b0b8")
+            return False
+
+        def select_reciter(self, code, label_text):
+            self.reciter_popover.popdown()
+            self.selected_reciter = code
+            self.reciter_label.set_text(label_text)
+            for c, btn in self.reciter_item_buttons.items():
+                ctx = btn.get_style_context()
+                ctx.add_class("selected") if c == code else ctx.remove_class("selected")
+            cfg = load_config()
+            cfg["reciter"] = code
+            self.config = cfg
+            write_json(CONFIG, cfg)
+            if self.playing:
+                self.stop_audio()
+                self.toggle_audio()
+
+        def toggle_audio(self, *_):
+            if self.playing:
+                self.stop_audio()
+                return
+            if not self.player or Gst is None:
+                return
+            reciter = self.selected_reciter or "ar.minshawi"
+            number = self.progress.number
+            cache_path = AUDIO_CACHE / reciter / f"{number}.mp3"
+            self.playing = True
+            self.audio_token += 1
+            token = self.audio_token
+            self.play_button.set_icon("loading", color="#10b981")
+
+            def fetch_and_play():
+                try:
+                    if not cache_path.exists():
+                        cache_path.parent.mkdir(parents=True, exist_ok=True)
+                        url = f"https://cdn.islamic.network/quran/audio/128/{reciter}/{number}.mp3"
+                        tmp = cache_path.with_suffix(".tmp")
+                        req = urllib.request.Request(url, headers={"User-Agent": "jisr-quran-reminder/1.0"})
+                        with urllib.request.urlopen(req, timeout=15) as resp:
+                            tmp.write_bytes(resp.read())
+                        tmp.replace(cache_path)
+                    GLib.idle_add(self._start_playback, token, cache_path)
+                except Exception:
+                    GLib.idle_add(self.stop_audio)
+
+            threading.Thread(target=fetch_and_play, daemon=True).start()
+
+        def _start_playback(self, token, path):
+            if token != self.audio_token or not self.playing or not self.player:
+                return False
+            self.player.set_state(Gst.State.NULL)
+            self.player.set_property("uri", path.as_uri())
+            self.player.set_state(Gst.State.PLAYING)
+            self.play_button.set_icon("pause", color="#02140d")
+            self.play_button.get_style_context().add_class("playing")
+            return False
+
+        def toggle_tafsir(self, *_):
+            self.tafsir_open = not self.tafsir_open
+            if self.tafsir_open:
+                self.tafsir_box.show_all()
+                self.tafsir_button.get_style_context().add_class("icon-active")
+                self.tafsir_button.set_icon("book", color="#10b981")
+            else:
+                self.tafsir_box.hide()
+                self.tafsir_button.get_style_context().remove_class("icon-active")
+                self.tafsir_button.set_icon("book", color="#a8b0b8")
+            self.status()
+
+        def confirm_reading(self, *_):
+            if not self.visible:
+                return
+            self.stop_audio()
+            self.progress.mark_read()
+            self.persist()
+            self.refresh_progress()
+            self.hide(delay_seconds=load_config()["interval_seconds"])
+
+        def read_and_next(self, *_):
+            if not self.visible:
+                return
+            self.stop_audio()
+            self.progress.mark_read()
+            self.progress.advance()
+            self.persist()
+            self.tafsir_open = False
+            self.tafsir_box.hide()
+            self.tafsir_button.get_style_context().remove_class("icon-active")
+            self.tafsir_button.set_icon("book", color="#a8b0b8")
+            self._render_current_verse()
+            self.schedule(load_config()["interval_seconds"])
+
+        def snooze(self, *_):
+            self.stop_audio()
+            self.hide(delay_seconds=load_config()["snooze_seconds"])
+
+        def _render_current_verse(self):
+            verse = verses[self.progress.number - 1]
+            self.arabic.set_text(f'{verse["arabic"]}  ﴿{to_arabic_digits(verse["ayah"])}﴾')
+            self.tafsir_text.set_text(verse.get("tafsir", ""))
+            self.refresh_progress()
+            self.scroll.get_vadjustment().set_value(0)
+
+        def animate(self, opening, done=None):
+            if self.animation:
+                GLib.source_remove(self.animation)
+                self.animation = None
+            start = time.monotonic()
+            initial = Gtk.Widget.get_opacity(self.window)
+            target = 1.0 if opening else 0.0
+
+            def tick():
+                progress = min(1.0, (time.monotonic() - start) / 0.25)
+                eased = 1 - (1 - progress) ** 3
+                Gtk.Widget.set_opacity(self.window, initial + (target - initial) * eased)
+                if progress < 1:
+                    return True
+                self.animation = None
+                if done:
+                    done()
+                self.status()
+                return False
+
+            self.animation = GLib.timeout_add(16, tick)
+
+        def show(self):
+            if self.pending:
+                GLib.source_remove(self.pending)
+                self.pending = None
+            self.progress.on_reminder(visible=self.visible)
+            self._render_current_verse()
+            self.tafsir_open = False
+            self.tafsir_box.hide()
+            self.tafsir_button.get_style_context().remove_class("icon-active")
+            self.tafsir_button.set_icon("book", color="#a8b0b8")
+            Gtk.Widget.set_opacity(self.window, 0)
+            self.window.show_all()
+            if not self.tafsir_open:
+                self.tafsir_box.hide()
+            self.visible = True
+            self.animate(True)
+            self.persist()
+            self.status()
+            return False
+
+        def hide(self, delay_seconds=None):
+            if self.pending:
+                GLib.source_remove(self.pending)
+                self.pending = None
+            self.stop_audio()
+            if self.visible:
+                self.visible = False
+                self.animate(False, self.window.hide)
+                self.schedule(delay_seconds)
+            return False
+
+        def schedule(self, delay_seconds=None):
+            if self.timer:
+                GLib.source_remove(self.timer)
+            interval = int(delay_seconds) if delay_seconds is not None else load_config()["interval_seconds"]
+            self.next_due = time.time() + interval
+            self.timer = GLib.timeout_add(interval * 1000, self.on_timer)
+            self.status()
+
+        def on_timer(self):
+            self.timer = None
+            if not self.visible:
+                self.show()
+            self.schedule()
+            return False
+
+        def shutdown(self):
+            self.stop_audio()
+            write_json(STATUS, {"running": False, "visible": False})
+            Gtk.main_quit()
+            return False
+
+    reminder = Reminder()
+    if test_callback:
+        GLib.idle_add(test_callback, reminder)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    mode = sys.argv[1] if len(sys.argv) > 1 else "--show"
+    run() if mode == "--run" else control(mode)
