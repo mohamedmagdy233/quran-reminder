@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>آية من القرآن — Quran Reminder</title>
+<meta name="description" content="تذكير قرآني هادئ على سطح المكتب يعمل أوفلاين بالكامل لـ Windows و macOS و Linux.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* 60% Dark Navy | 30% Slate Grey | 10% Neon Mint (#3DFF8B) */
+  :root {
+    --navy: #0e1623;
+    --navy-deep: #090f18;
+    --surface: #182233;
+    --surface-hover: #202d42;
+    --slate: #94a3b8;
+    --slate-muted: #64748b;
+    --border: rgba(148, 163, 184, 0.16);
+    --text: #f8fafc;
+    --mint: #3DFF8B;
+    --mint-dark: #07190f;
+    --mint-soft: rgba(61, 255, 139, 0.10);
+    --mint-border: rgba(61, 255, 139, 0.35);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background:
+      radial-gradient(ellipse 70% 45% at 50% -10%, rgba(61, 255, 139, 0.08), transparent 60%),
+      var(--navy);
+    color: var(--text);
+    font-family: 'Alexandria', system-ui, sans-serif;
+    line-height: 1.7;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: inherit; text-decoration: none; }
+
+  .container {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* Header */
+  nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 22px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 16px;
+  }
+  .logo-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--mint);
+    box-shadow: 0 0 14px rgba(61, 255, 139, 0.7);
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    font-size: 13.5px;
+    color: var(--slate);
+  }
+  .nav-links a:hover { color: var(--text); }
+
+  .version-badge {
+    background: var(--mint-soft);
+    border: 1px solid var(--mint-border);
+    color: var(--mint);
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    direction: ltr;
+  }
+
+  /* Hero */
+  .hero {
+    text-align: center;
+    padding: 72px 0 42px;
+  }
+
+  .hero-ayah {
+    font-family: 'Aref Ruqaa', serif;
+    font-size: 28px;
+    color: var(--mint);
+    margin-bottom: 18px;
+    opacity: 0.92;
+  }
+
+  .hero h1 {
+    font-size: clamp(32px, 5vw, 54px);
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: -0.5px;
+    margin-bottom: 16px;
+  }
+  .hero h1 span {
+    color: var(--mint);
+  }
+
+  .hero p {
+    max-width: 620px;
+    margin: 0 auto 30px;
+    font-size: 16px;
+    font-weight: 300;
+    color: var(--slate);
+  }
+
+  .hero-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+
+  .btn-primary {
+    background: var(--mint);
+    color: var(--mint-dark);
+    font-weight: 700;
+    font-size: 15px;
+    padding: 13px 28px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    box-shadow: 0 8px 28px rgba(61, 255, 139, 0.25);
+    cursor: pointer;
+  }
+  .btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 34px rgba(61, 255, 139, 0.4);
+  }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+    font-weight: 500;
+    font-size: 14px;
+    padding: 13px 24px;
+    border-radius: 999px;
+    transition: all 0.18s ease;
+    cursor: pointer;
+  }
+  .btn-secondary:hover {
+    background: var(--surface);
+    border-color: var(--slate-muted);
+  }
+
+  .detected-note {
+    font-size: 12.5px;
+    color: var(--slate-muted);
+  }
+  .detected-note strong {
+    color: var(--slate);
+    font-weight: 500;
+  }
+
+  /* App Showcase */
+  .showcase {
+    margin: 34px auto 76px;
+    background: var(--navy-deep);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 12px;
+    box-shadow: 0 36px 90px rgba(0, 0, 0, 0.55);
+  }
+  .showcase img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 14px;
+  }
+
+  /* Downloads */
+  .section-title {
+    text-align: center;
+    margin-bottom: 34px;
+  }
+  .section-title h2 {
+    font-size: 28px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .section-title p {
+    font-size: 14.5px;
+    color: var(--slate);
+    font-weight: 300;
+  }
+
+  .downloads {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    margin-bottom: 76px;
+  }
+
+  .dl-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+    position: relative;
+  }
+  .dl-card:hover {
+    border-color: rgba(148, 163, 184, 0.35);
+    transform: translateY(-3px);
+  }
+  .dl-card.recommended {
+    border-color: var(--mint-border);
+    background: linear-gradient(180deg, rgba(61, 255, 139, 0.06), var(--surface) 45%);
+  }
+
+  .rec-tag {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--mint-dark);
+    background: var(--mint);
+    padding: 2px 9px;
+    border-radius: 999px;
+    display: none;
+  }
+  .dl-card.recommended .rec-tag { display: inline-block; }
+
+  .dl-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background: var(--navy);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--mint);
+  }
+
+  .dl-card h3 { font-size: 18px; font-weight: 700; }
+  .dl-meta { font-size: 13px; color: var(--slate); font-weight: 300; flex: 1; }
+  .dl-file {
+    font-size: 11.5px;
+    color: var(--slate-muted);
+    direction: ltr;
+    text-align: right;
+  }
+
+  .dl-btn {
+    background: var(--navy);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px 16px;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-align: center;
+    transition: all 0.18s ease;
+    cursor: pointer;
+  }
+  .dl-btn:hover {
+    background: var(--mint);
+    color: var(--mint-dark);
+    border-color: var(--mint);
+  }
+  .dl-card.recommended .dl-btn {
+    background: var(--mint);
+    color: var(--mint-dark);
+    border-color: var(--mint);
+  }
+
+  /* Features */
+  .features {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 80px;
+  }
+  .feat {
+    background: rgba(24, 34, 51, 0.55);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+  }
+  .feat-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--mint);
+    margin-bottom: 10px;
+  }
+  .feat h4 { font-size: 15px; font-weight: 600; margin-bottom: 5px; }
+  .feat p { font-size: 13px; color: var(--slate); font-weight: 300; }
+
+  /* Footer */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 26px 0 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 12.5px;
+    color: var(--slate-muted);
+  }
+  footer a:hover { color: var(--mint); }
+
+  @media (max-width: 820px) {
+    .downloads, .features { grid-template-columns: 1fr; }
+    .nav-links { display: none; }
+    .hero { padding: 48px 0 28px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- Nav -->
+  <nav>
+    <div class="logo">
+      <span class="logo-dot"></span>
+      <span>آية من القرآن</span>
+    </div>
+    <div class="nav-links">
+      <a href="#downloads">التحميل</a>
+      <a href="#features">المميزات</a>
+      <a href="https://github.com/mohamedmagdy233/quran-reminder" target="_blank" rel="noopener">GitHub</a>
+    </div>
+    <span class="version-badge" id="version-badge">latest</span>
+  </nav>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-ayah">﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾</div>
+    <h1>تذكير قرآني <span>هادئ وبسيط</span> على جهازك</h1>
+    <p>
+      10 آيات يومياً متوزعة تلقائياً على 8 ساعات، يعمل أوفلاين بالكامل بخط الرقعة، مع التفسير الميسّر والاستماع بصوت المنشاوي — يثبّت بضغطة واحدة.
+    </p>
+    <div class="hero-actions">
+      <a id="primary-dl" class="btn-primary" href="#downloads">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span id="primary-dl-text">حمّل الآن</span>
+      </a>
+      <a class="btn-secondary" href="https://github.com/mohamedmagdy233/quran-reminder/releases/latest" target="_blank" rel="noopener">
+        آخر إصدار على GitHub
+      </a>
+    </div>
+    <div class="detected-note" id="detected-note">يتم تحديث روابط التحميل تلقائياً مع كل إصدار جديد</div>
+  </section>
+
+  <!-- Screenshot -->
+  <div class="showcase">
+    <img src="preview.png" alt="واجهة تطبيق آية من القرآن">
+  </div>
+
+  <!-- Downloads -->
+  <section id="downloads">
+    <div class="section-title">
+      <h2>حمّل النسخة المناسبة لجهازك</h2>
+      <p id="release-meta">مثبّت مباشر بدون ZIP — يعمل تلقائياً عند فتح الجهاز</p>
+    </div>
+
+    <div class="downloads">
+      <!-- Windows -->
+      <div class="dl-card" id="card-windows">
+        <span class="rec-tag">جهازك</span>
+        <div class="dl-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M3 5.5l7.5-1v7H3v-6zm8.5-1.1L21 3v8.5h-9.5V4.4zM3 12.5h7.5v7L3 18.5v-6zm8.5 0H21V21l-9.5-1.4v-7.1z"/>
+          </svg>
+        </div>
+        <h3>Windows</h3>
+        <p class="dl-meta">مثبّت مباشر بدون الحاجة لـ Python أو Git، مع تشغيل تلقائي عند الدخول.</p>
+        <span class="dl-file">QuranReminder-Setup.exe</span>
+        <a class="dl-btn" id="btn-windows" href="https://github.com/mohamedmagdy233/quran-reminder/releases/latest/download/QuranReminder-Setup.exe">
+          تحميل لـ Windows
+        </a>
+      </div>
+
+      <!-- macOS -->
+      <div class="dl-card" id="card-macos">
+        <span class="rec-tag">جهازك</span>
+        <div class="dl-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M16.36 12.75c-.02-2.06 1.68-3.05 1.76-3.1-.96-1.4-2.45-1.59-2.98-1.62-1.27-.13-2.48.75-3.12.75-.64 0-1.64-.73-2.7-.71-1.39.02-2.67.81-3.39 2.05-1.45 2.51-.37 6.23 1.04 8.27.69 1 1.51 2.12 2.59 2.08 1.04-.04 1.43-.67 2.69-.67 1.25 0 1.61.67 2.7.65 1.12-.02 1.83-1.02 2.51-2.02.79-1.16 1.12-2.28 1.14-2.34-.02-.01-2.22-.85-2.24-3.34zM14.32 6.67c.57-.69.96-1.65.85-2.61-.82.03-1.82.55-2.41 1.24-.53.61-.99 1.59-.87 2.53.92.07 1.86-.47 2.43-1.16z"/>
+          </svg>
+        </div>
+        <h3>macOS</h3>
+        <p class="dl-meta">ملف DMG أصلي — اسحب التطبيق إلى Applications وابدأ فوراً.</p>
+        <span class="dl-file">QuranReminder-macOS.dmg</span>
+        <a class="dl-btn" id="btn-macos" href="https://github.com/mohamedmagdy233/quran-reminder/releases/latest/download/QuranReminder-macOS.dmg">
+          تحميل لـ macOS
+        </a>
+      </div>
+
+      <!-- Linux -->
+      <div class="dl-card" id="card-linux">
+        <span class="rec-tag">جهازك</span>
+        <div class="dl-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="14" rx="2"/>
+            <polyline points="7 9 10 11 7 13"/>
+            <line x1="12" y1="13" x2="16" y2="13"/>
+            <line x1="8" y1="21" x2="16" y2="21"/>
+          </svg>
+        </div>
+        <h3>Linux</h3>
+        <p class="dl-meta">حزمة DEB لـ Ubuntu و Linux Mint و Debian — تثبيت مباشر مع autostart.</p>
+        <span class="dl-file">QuranReminder-Linux.deb</span>
+        <a class="dl-btn" id="btn-linux" href="https://github.com/mohamedmagdy233/quran-reminder/releases/latest/download/QuranReminder-Linux.deb">
+          تحميل لـ Linux
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section id="features">
+    <div class="section-title">
+      <h2>مصمّم للهدوء والاستمرارية</h2>
+    </div>
+    <div class="features">
+      <div class="feat">
+        <div class="feat-dot"></div>
+        <h4>10 آيات في 8 ساعات</h4>
+        <p>يوزع وردك اليومي تلقائياً كل 48 دقيقة مع عداد يومي وسلسلة أيام (Streak).</p>
+      </div>
+      <div class="feat">
+        <div class="feat-dot"></div>
+        <h4>خط الرقعة وأوفلاين بالكامل</h4>
+        <p>القرآن الكريم والتفسير الميسّر مدمجان مع خط الرقعة وخط الإسكندرية بدون إنترنت.</p>
+      </div>
+      <div class="feat">
+        <div class="feat-dot"></div>
+        <h4>استماع بصوت المنشاوي</h4>
+        <p>اختر القارئ المفضل (6 قراء) مع حفظ تلقائي للآيات التي استمعت لها أوفلاين.</p>
+      </div>
+      <div class="feat">
+        <div class="feat-dot"></div>
+        <h4>أفهم · التفسير الميسّر</h4>
+        <p>مخفي افتراضياً للحفاظ على بساطة الشاشة، ويظهر بضغطة واحدة متى أردت.</p>
+      </div>
+      <div class="feat">
+        <div class="feat-dot"></div>
+        <h4>تأجيل 10 دقائق وآية كمان</h4>
+        <p>مشغول حالياً؟ أجّل نفس الآية 10 دقائق، أو اقرأ آية إضافية فوراً.</p>
+      </div>
+      <div class="feat">
+        <div class="feat-dot"></div>
+        <h4>تحديث تلقائي للموقع</h4>
+        <p>كل إصدار جديد على GitHub Releases يظهر هنا تلقائياً دون أي تعديل يدوي.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>مفتوح المصدر · Quran Reminder</span>
+    <a href="https://github.com/mohamedmagdy233/quran-reminder" target="_blank" rel="noopener">github.com/mohamedmagdy233/quran-reminder</a>
+  </footer>
+</div>
+
+<script>
+  const REPO = 'mohamedmagdy233/quran-reminder';
+  const BASE = `https://github.com/${REPO}/releases/latest/download`;
+
+  const ASSETS = {
+    windows: { file: 'QuranReminder-Setup.exe', label: 'تحميل لـ Windows (.exe)', card: 'card-windows', btn: 'btn-windows' },
+    macos:   { file: 'QuranReminder-macOS.dmg', label: 'تحميل لـ macOS (.dmg)',   card: 'card-macos',   btn: 'btn-macos' },
+    linux:   { file: 'QuranReminder-Linux.deb', label: 'تحميل لـ Linux (.deb)',   card: 'card-linux',   btn: 'btn-linux' },
+  };
+
+  function detectOS() {
+    const ua = navigator.userAgent.toLowerCase();
+    if (ua.includes('win')) return 'windows';
+    if (ua.includes('mac')) return 'macos';
+    if (ua.includes('linux')) return 'linux';
+    return null;
+  }
+
+  const os = detectOS();
+  if (os && ASSETS[os]) {
+    const info = ASSETS[os];
+    document.getElementById(info.card).classList.add('recommended');
+    const primary = document.getElementById('primary-dl');
+    primary.href = `${BASE}/${info.file}`;
+    document.getElementById('primary-dl-text').textContent = info.label;
+    document.getElementById('detected-note').innerHTML = `تم التعرف على نظامك: <strong>${os === 'windows' ? 'Windows' : os === 'macos' ? 'macOS' : 'Linux'}</strong>`;
+  }
+
+  // Always sync with the latest GitHub Release built by GitHub Actions
+  fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
+    .then(r => r.ok ? r.json() : null)
+    .then(release => {
+      if (!release || !release.tag_name) return;
+      document.getElementById('version-badge').textContent = release.tag_name;
+      const dateStr = release.published_at ? new Date(release.published_at).toLocaleDateString('ar-EG') : '';
+      document.getElementById('release-meta').textContent = `أحدث إصدار: ${release.tag_name}${dateStr ? ' · ' + dateStr : ''} — مثبّت مباشر بدون ZIP`;
+
+      if (Array.isArray(release.assets)) {
+        for (const [key, info] of Object.entries(ASSETS)) {
+          const match = release.assets.find(a => a.name === info.file);
+          if (match && match.browser_download_url) {
+            document.getElementById(info.btn).href = match.browser_download_url;
+            if (os === key) {
+              document.getElementById('primary-dl').href = match.browser_download_url;
+            }
+          }
+        }
+      }
+    })
+    .catch(() => { /* Direct /releases/latest/download fallback links stay active */ });
+</script>
+</body>
+</html>
