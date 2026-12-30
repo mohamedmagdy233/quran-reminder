@@ -292,6 +292,7 @@ def run(test_callback=None):
         }
         button.read-btn label { color: #ffffff; font-family: 'Alexandria', 'Noto Sans Arabic'; font-size: 12.5px; font-weight: 500; }
         button.read-btn:hover { background-color: #10b981; }
+        button.read-btn:active { background-color: #0b6349; }
         combobox button.combo {
             background: transparent;
             border: 1px solid transparent;
@@ -443,6 +444,7 @@ def run(test_callback=None):
             left_group = Gtk.Box(spacing=6)
             self.read_button = Gtk.Button()
             self.read_button.get_style_context().add_class("read-btn")
+            self._enable_pointer_cursor(self.read_button)
             read_inner = Gtk.Box(spacing=6)
             read_inner.pack_start(Gtk.Label(label="قرأت"), False, False, 0)
             read_inner.pack_start(make_svg_image('<polyline points="20 6 9 17 4 12"/>', color="#ffffff", size=15, stroke_width=2.4), False, False, 0)
@@ -479,6 +481,7 @@ def run(test_callback=None):
             self.reciter_button = Gtk.MenuButton()
             self.reciter_button.set_direction(Gtk.TextDirection.LTR)
             self.reciter_button.get_style_context().add_class("reciter-trigger")
+            self._enable_pointer_cursor(self.reciter_button)
             self.reciter_button.set_tooltip_text("اختر القارئ")
             trigger_inner = Gtk.Box(spacing=6)
             self.reciter_label = Gtk.Label(label=dict(RECITERS).get(self.selected_reciter, "المنشاوي"))
@@ -493,6 +496,7 @@ def run(test_callback=None):
             for code, label_text in RECITERS:
                 item_btn = Gtk.Button()
                 item_btn.get_style_context().add_class("reciter-item")
+                self._enable_pointer_cursor(item_btn)
                 if code == self.selected_reciter:
                     item_btn.get_style_context().add_class("selected")
                 item_lbl = Gtk.Label(label=label_text)
@@ -528,6 +532,11 @@ def run(test_callback=None):
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.shutdown)
             self.show()
             self.schedule()
+
+        def _enable_pointer_cursor(self, widget):
+            widget.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+            widget.connect("enter-notify-event", lambda w, _e: (w.get_event_window().set_cursor(Gdk.Cursor.new_from_name(w.get_display(), "pointer")) if w.get_event_window() else None) or False)
+            widget.connect("leave-notify-event", lambda w, _e: (w.get_event_window().set_cursor(None) if w.get_event_window() else None) or False)
 
         def label(self, style, alignment, text=""):
             lbl = Gtk.Label(label=text)
