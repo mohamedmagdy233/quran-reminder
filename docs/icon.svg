@@ -10,10 +10,10 @@
     </linearGradient>
   </defs>
   <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bg)" stroke="#1e293b" stroke-width="8"/>
-  <g transform="translate(256 256)">
-    <rect x="-112" y="-112" width="224" height="224" rx="18" fill="none" stroke="url(#mint)" stroke-width="18"/>
-    <rect x="-112" y="-112" width="224" height="224" rx="18" fill="none" stroke="url(#mint)" stroke-width="18" transform="rotate(45)"/>
-    <circle r="68" fill="#090f18" stroke="#10b981" stroke-width="6" opacity="0.9"/>
-    <path d="M0 -34 L34 0 L0 34 L-34 0 Z" fill="#d4af37"/>
+  <g fill="none" stroke="url(#mint)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M168 232a88 88 0 0 1 176 0c0 80 30 108 30 108H138s30-28 30-108"/>
+    <path d="M226 376a34 34 0 0 0 60 0"/>
+    <line x1="256" y1="112" x2="256" y2="136"/>
   </g>
+  <circle cx="336" cy="158" r="26" fill="#d4af37" stroke="#090f18" stroke-width="10"/>
 </svg>
