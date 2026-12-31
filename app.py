@@ -1240,6 +1240,7 @@ def run(test_callback=None):
 
             self.radio_stop_btn = Gtk.Button(label="■ إيقاف الإذاعة")
             self.radio_stop_btn.get_style_context().add_class("radio-stop-btn")
+            self.radio_stop_btn.set_no_show_all(True)
             self._enable_pointer_cursor(self.radio_stop_btn)
             self.radio_stop_btn.connect("clicked", lambda *_: self.stop_radio())
             container.pack_start(self.radio_stop_btn, False, False, 2)
@@ -1271,7 +1272,25 @@ def run(test_callback=None):
             self.radio_button.set_popover(self.radio_popover)
             self._build_radio_mini_bar()
 
+        def _sync_radio_ui(self):
+            is_light = self.theme == "light"
+            accent = "#059669" if is_light else "#10b981"
+            idle = "#1f2937" if is_light else "#a8b0b8"
+            sw = 1.85 if is_light else 1.65
+            active = bool(self.radio_active_id)
+            if active:
+                self.radio_button.get_style_context().add_class("icon-active")
+                self.radio_stop_btn.show()
+            else:
+                self.radio_button.get_style_context().remove_class("icon-active")
+                self.radio_stop_btn.hide()
+                for btn in self.radio_item_buttons.values():
+                    btn.get_style_context().remove_class("selected")
+            self._set_menu_button_icon(self.radio_button, "radio", color=accent if active else idle, size=17, stroke_width=sw)
+
         def _check_radio_internet(self, *_):
+            self._sync_radio_ui()
+
             def worker():
                 if not has_internet():
                     GLib.idle_add(self._show_radio_offline_modal)
@@ -1567,6 +1586,7 @@ def run(test_callback=None):
             self.radio_player.set_state(Gst.State.PLAYING)
             self.radio_button.get_style_context().add_class("icon-active")
             self.radio_stop_btn.show()
+            self._sync_radio_ui()
             short_name = label_text.replace("قرآن متواصل — ", "").replace("إذاعة ", "")
             self.mini_label.set_text(short_name)
             self.mini_toggle_btn.set_label("❚❚")
@@ -1581,20 +1601,18 @@ def run(test_callback=None):
         def stop_radio(self):
             self.radio_popover.popdown()
             self.radio_active_id = None
+            self.radio_active_url = None
             self.radio_paused = False
             if self.radio_reconnect_timer:
                 GLib.source_remove(self.radio_reconnect_timer)
                 self.radio_reconnect_timer = None
             if self.radio_player and Gst is not None:
                 self.radio_player.set_state(Gst.State.NULL)
-            self.radio_button.get_style_context().remove_class("icon-active")
-            self.radio_stop_btn.hide()
             if hasattr(self, "radio_mini"):
                 self.radio_mini.hide()
             if hasattr(self, "radio_bubble"):
                 self.radio_bubble.hide()
-            for btn in self.radio_item_buttons.values():
-                btn.get_style_context().remove_class("selected")
+            self._sync_radio_ui()
 
         def on_radio_error(self, *_):
             if not self.radio_active_id or not getattr(self, "radio_active_url", None):

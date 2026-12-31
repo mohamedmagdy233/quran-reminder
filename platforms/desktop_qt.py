@@ -1006,6 +1006,10 @@ def run_qt():
             self._build_radio_mini_bar()
 
         def _check_radio_internet(self):
+            self.radio_stop_action.setVisible(bool(self.radio_active_id))
+            if not self.radio_active_id:
+                self.radio_btn.setStyleSheet("")
+
             def worker():
                 if not has_internet():
                     self.bridge.radio_offline.emit()
