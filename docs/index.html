@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
-<link rel="stylesheet" href="styles.css?v=20261231-1">
+<link rel="stylesheet" href="styles.css?v=20261231-2">
 </head>
 <body>
 
@@ -105,6 +105,19 @@
           <button class="app-icon-btn" id="demo-copy" type="button" title="نسخ الآية">
             <svg id="demo-copy-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
           </button>
+          <div class="app-settings-wrap">
+            <button class="app-icon-btn" id="demo-settings-btn" type="button" title="مدة ظهور الآية (بالدقائق)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+            </button>
+            <div class="app-settings-menu" id="demo-settings-menu">
+              <strong>الآية تظهر كل كام دقيقة؟</strong>
+              <div class="app-settings-row">
+                <input id="demo-interval-input" type="number" min="1" step="any" value="48" aria-label="المدة بالدقائق">
+                <button id="demo-interval-save" type="button">حفظ</button>
+              </div>
+              <small>مثال: 30 = نص ساعة · 75 = ساعة وربع</small>
+            </div>
+          </div>
         </div>
 
         <div class="app-dock-group">
@@ -457,9 +470,36 @@
 
   reciterBtn.addEventListener('click', (e) => {
     e.stopPropagation();
+    settingsMenu.classList.remove('open');
     reciterMenu.classList.toggle('open');
   });
-  document.addEventListener('click', () => reciterMenu.classList.remove('open'));
+
+  const settingsBtn = document.getElementById('demo-settings-btn');
+  const settingsMenu = document.getElementById('demo-settings-menu');
+  const intervalInput = document.getElementById('demo-interval-input');
+  let demoIntervalMinutes = 48;
+
+  settingsBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    reciterMenu.classList.remove('open');
+    settingsMenu.classList.toggle('open');
+  });
+  settingsMenu.addEventListener('click', (e) => e.stopPropagation());
+  document.getElementById('demo-interval-save').addEventListener('click', () => {
+    const val = parseFloat(intervalInput.value);
+    if (!Number.isFinite(val) || val <= 0) {
+      showToast('اكتب رقم صحيح أكبر من صفر');
+      return;
+    }
+    demoIntervalMinutes = val;
+    settingsMenu.classList.remove('open');
+    showToast(`تم الحفظ: تظهر الآية كل ${val} دقيقة (تجربة)`);
+  });
+
+  document.addEventListener('click', () => {
+    reciterMenu.classList.remove('open');
+    settingsMenu.classList.remove('open');
+  });
 
   tafsirBtn.addEventListener('click', () => {
     demoTafsirOpen = !demoTafsirOpen;
@@ -476,7 +516,7 @@
     tafsirEl.classList.remove('open');
     tafsirBtn.classList.remove('active');
     renderVerse();
-    showToast(demoDaily === 10 ? 'ما شاء الله! أكملت وردك اليومي (10 آيات)' : 'تم الحفظ — في التطبيق الآية التالية بعد 48 دقيقة');
+    showToast(demoDaily === 10 ? 'ما شاء الله! أكملت وردك اليومي (10 آيات)' : `تم الحفظ — في التطبيق الآية التالية بعد ${demoIntervalMinutes} دقيقة`);
   });
 
   document.getElementById('demo-next').addEventListener('click', () => {
