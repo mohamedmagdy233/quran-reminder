@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Cross-platform (Windows & macOS) pitch-black Quran Reminder using PySide6."""
 import json
+import os
 from pathlib import Path
 import sys
 import threading
@@ -81,9 +82,28 @@ def load_config():
 
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    for attempt in range(5):
+        try:
+            tmp.replace(path)
+            return
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.05)
+
+
+def load_state():
+    if not STATE.exists():
+        return ReadingProgress()
+    for attempt in range(3):
+        try:
+            raw = STATE.read_text(encoding="utf-8")
+            return ReadingProgress.from_record(json.loads(raw))
+        except (OSError, ValueError):
+            time.sleep(0.05)
+    return ReadingProgress()
 
 
 def to_arabic_digits(number):
@@ -91,7 +111,7 @@ def to_arabic_digits(number):
 
 
 def run_qt():
-    from PySide6.QtCore import Qt, QTimer, QUrl, Signal, QObject
+    from PySide6.QtCore import Qt, QLockFile, QTimer, QUrl, Signal, QObject
     from PySide6.QtGui import QFontDatabase, QGuiApplication, QCursor
     from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
     from PySide6.QtWidgets import (
@@ -111,6 +131,13 @@ def run_qt():
 
     app = QApplication.instance() or QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+
+    # Single-instance guard so two copies never overwrite state.json back to ayah 1
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    lock_file = QLockFile(str(STATE.with_name("quran-reminder.lock")))
+    lock_file.setStaleLockTime(0)
+    if not lock_file.tryLock(100):
+        sys.exit(0)
 
     # Load bundled/installed Alexandria & Aref Ruqaa fonts if present
     fonts_dir = ROOT / "fonts"
@@ -134,9 +161,7 @@ def run_qt():
     class ReminderWindow(QWidget):
         def __init__(self):
             super().__init__()
-            self.progress = ReadingProgress.from_record(
-                json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
-            )
+            self.progress = load_state()
             self.config = load_config()
             self.selected_reciter = self.config["reciter"]
             self.theme = self.config.get("theme", "dark")
