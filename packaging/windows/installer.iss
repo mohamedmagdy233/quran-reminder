@@ -1,6 +1,7 @@
 #define MyAppName "Quran Reminder"
 #define MyAppVersion "1.0.0"
-#define MyAppPublisher "Quran Reminder"
+#define MyAppPublisher "آية من القرآن"
+#define MyAppURL "https://mohamedmagdy233.github.io/quran-reminder/"
 #define MyAppExeName "QuranReminder.exe"
 
 [Setup]
@@ -8,6 +9,9 @@ AppId={{7E8A5C92-4B21-4C9A-9D1E-515552414E52}}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+AppPublisherURL={#MyAppURL}
+AppSupportURL=https://github.com/mohamedmagdy233/quran-reminder/issues
+AppUpdatesURL=https://github.com/mohamedmagdy233/quran-reminder/releases/latest
 DefaultDirName={localappdata}\Programs\QuranReminder
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
