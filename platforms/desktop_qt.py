@@ -1265,6 +1265,14 @@ def run_qt():
                 self.radio_mini_positioned = True
             self._set_radio_collapsed(self.radio_collapsed)
             self.radio_mini.show()
+            self.radio_mini.raise_()
+            if sys.platform == "win32":
+                try:
+                    import ctypes
+                    # HWND_TOPMOST=-1, SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE
+                    ctypes.windll.user32.SetWindowPos(int(self.radio_mini.winId()), -1, 0, 0, 0, 0, 0x0013)
+                except Exception:
+                    pass
 
         def toggle_radio_pause(self):
             if not self.radio_active_id:

@@ -1327,7 +1327,9 @@ def run(test_callback=None):
             self.radio_mini.set_decorated(False)
             self.radio_mini.set_resizable(False)
             self.radio_mini.set_accept_focus(False)
+            self.radio_mini.set_type_hint(Gdk.WindowTypeHint.UTILITY)
             self.radio_mini.set_keep_above(True)
+            self.radio_mini.stick()
             self.radio_mini.set_skip_taskbar_hint(True)
             self.radio_mini.set_skip_pager_hint(True)
             self.radio_mini.set_app_paintable(True)
@@ -1380,12 +1382,14 @@ def run(test_callback=None):
             self.radio_mini.add(pill)
             self.radio_mini.hide()
 
-            # 2) Separate true 46x46 Messenger bubble window
+            # 2) Separate true 52x52 Messenger bubble window
             self.radio_bubble = Gtk.Window(title="إذاعة القرآن")
             self.radio_bubble.set_decorated(False)
             self.radio_bubble.set_resizable(False)
             self.radio_bubble.set_accept_focus(False)
+            self.radio_bubble.set_type_hint(Gdk.WindowTypeHint.UTILITY)
             self.radio_bubble.set_keep_above(True)
+            self.radio_bubble.stick()
             self.radio_bubble.set_skip_taskbar_hint(True)
             self.radio_bubble.set_skip_pager_hint(True)
             self.radio_bubble.set_app_paintable(True)
@@ -1496,6 +1500,8 @@ def run(test_callback=None):
                     self._mini_pos = (bx, by)
                     self.radio_bubble.move(bx, by)
                 self.radio_bubble.show_all()
+                self.radio_bubble.set_keep_above(True)
+                self.radio_bubble.stick()
                 if bx is not None and by is not None:
                     self.radio_bubble.move(bx, by)
                 self._ensure_bubble_wave()
@@ -1504,6 +1510,8 @@ def run(test_callback=None):
                     self._mini_pos = self.radio_bubble.get_position()
                 self.radio_bubble.hide()
                 self.radio_mini.show_all()
+                self.radio_mini.set_keep_above(True)
+                self.radio_mini.stick()
                 pref_w = self.radio_mini.get_preferred_width()[1]
                 pref_h = self.radio_mini.get_preferred_height()[1]
                 if self._mini_pos:
