@@ -1028,22 +1028,23 @@ def run(test_callback=None):
         def _build_radio_popover(self):
             self.radio_popover = Gtk.Popover.new(self.radio_button)
             self.radio_popover.set_position(Gtk.PositionType.TOP)
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            box.set_margin_top(8)
-            box.set_margin_bottom(8)
-            box.set_margin_start(8)
-            box.set_margin_end(8)
+            container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            container.set_margin_top(8)
+            container.set_margin_bottom(8)
+            container.set_margin_start(8)
+            container.set_margin_end(8)
 
             note = Gtk.Label(label="إذاعة القرآن الكريم · تحتاج إنترنت")
             note.get_style_context().add_class("interval-hint")
-            box.pack_start(note, False, False, 2)
+            container.pack_start(note, False, False, 2)
 
             self.radio_stop_btn = Gtk.Button(label="■ إيقاف الإذاعة")
             self.radio_stop_btn.get_style_context().add_class("radio-stop-btn")
             self._enable_pointer_cursor(self.radio_stop_btn)
             self.radio_stop_btn.connect("clicked", lambda *_: self.stop_radio())
-            box.pack_start(self.radio_stop_btn, False, False, 2)
+            container.pack_start(self.radio_stop_btn, False, False, 2)
 
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             self.radio_item_buttons = {}
             for sid, slabel, surl in RADIO_STATIONS:
                 btn = Gtk.Button()
@@ -1056,9 +1057,16 @@ def run(test_callback=None):
                 box.pack_start(btn, False, False, 0)
                 self.radio_item_buttons[sid] = btn
 
-            box.show_all()
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scroll.set_propagate_natural_height(True)
+            scroll.set_max_content_height(210)
+            scroll.add(box)
+            container.pack_start(scroll, True, True, 0)
+
+            container.show_all()
             self.radio_stop_btn.hide()
-            self.radio_popover.add(box)
+            self.radio_popover.add(container)
             self.radio_button.set_popover(self.radio_popover)
             self._build_radio_mini_bar()
 
