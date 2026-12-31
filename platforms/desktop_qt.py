@@ -12,6 +12,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from progress import ReadingProgress, TOTAL_AYAHS  # noqa: E402
+from updater import check_for_update, download_and_install  # noqa: E402
 
 HOME = Path.home()
 DATA_PATH = ROOT / "data" / "verses.json"
@@ -107,6 +108,8 @@ def run_qt():
     class AudioBridge(QObject):
         ready = Signal(int, str)
         failed = Signal(int)
+        update_ready = Signal(dict)
+        update_done = Signal(bool)
 
     class ReminderWindow(QWidget):
         def __init__(self):
@@ -123,6 +126,9 @@ def run_qt():
             self.bridge = AudioBridge()
             self.bridge.ready.connect(self._start_playback)
             self.bridge.failed.connect(self._on_audio_failed)
+            self.bridge.update_ready.connect(self._show_update_banner)
+            self.bridge.update_done.connect(self._on_update_done)
+            self.pending_update = None
 
             self.audio_output = QAudioOutput()
             self.audio_output.setVolume(1.0)
@@ -188,6 +194,14 @@ def run_qt():
             self.milestone_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.milestone_label.hide()
             card_layout.addWidget(self.milestone_label, alignment=Qt.AlignmentFlag.AlignCenter)
+
+            # Optional Update Pill
+            self.update_btn = QPushButton("يتوفر تحديث جديد — اضغط للتحديث")
+            self.update_btn.setObjectName("updateBtn")
+            self.update_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self.update_btn.clicked.connect(self.on_update_clicked)
+            self.update_btn.hide()
+            card_layout.addWidget(self.update_btn, alignment=Qt.AlignmentFlag.AlignCenter)
 
             # 2. Scrollable Hero Verse + Optional Tafsir
             scroll = QScrollArea()
@@ -319,6 +333,13 @@ def run_qt():
                     border: 1px solid rgba(212, 175, 55, 0.25);
                     border-radius: 12px; padding: 5px 16px;
                 }
+                #updateBtn {
+                    font-size: 12px; font-weight: 500; color: #3DFF8B;
+                    background: rgba(61, 255, 139, 0.12);
+                    border: 1px solid rgba(61, 255, 139, 0.38);
+                    border-radius: 14px; padding: 5px 16px;
+                }
+                #updateBtn:hover { background: #3DFF8B; color: #07190f; }
                 #verse { font-family: 'Aref Ruqaa', 'Amiri', serif; font-size: 36px; color: #ffffff; }
                 #divider { color: rgba(16, 185, 129, 0.55); font-size: 12px; }
                 #tafsirCard { background: rgba(255, 255, 255, 0.04); border-radius: 16px; }
@@ -380,6 +401,41 @@ def run_qt():
             self.timer.timeout.connect(self.show_reminder)
 
             self.show_reminder()
+            QTimer.singleShot(3000, self._start_update_check)
+
+        def _start_update_check(self):
+            def worker():
+                info = check_for_update(ROOT)
+                if info:
+                    self.bridge.update_ready.emit(info)
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _show_update_banner(self, info):
+            self.pending_update = info
+            self.update_btn.setText(f"يتوفر تحديث جديد ({info['tag']}) — اضغط للتحديث")
+            self.update_btn.show()
+            self.center()
+
+        def on_update_clicked(self):
+            if not self.pending_update:
+                return
+            info = self.pending_update
+            self.update_btn.setEnabled(False)
+            self.update_btn.setText("جاري تحميل التحديث...")
+
+            def worker():
+                ok = download_and_install(info)
+                self.bridge.update_done.emit(ok)
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _on_update_done(self, ok):
+            if ok:
+                QApplication.quit()
+            else:
+                self.update_btn.setEnabled(True)
+                self.update_btn.setText("تعذّر التحديث — اضغط للمحاولة")
 
         def persist(self):
             write_json(STATE, self.progress.to_record())

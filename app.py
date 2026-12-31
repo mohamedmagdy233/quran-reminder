@@ -10,6 +10,7 @@ import threading
 import time
 import urllib.request
 from progress import ReadingProgress, TOTAL_AYAHS
+from updater import check_for_update, download_and_install
 
 HOME = Path.home()
 ROOT = Path(__file__).resolve().parent / "data"
@@ -168,6 +169,25 @@ def run(test_callback=None):
         .stat-streak { font-size: 12px; font-weight: 500; color: #d4af37; }
         .stat-daily { font-size: 12px; font-weight: 500; color: #10b981; }
         .stat-overall { font-size: 12px; font-weight: 400; color: #5c656e; }
+        button.update-btn {
+            background-image: none;
+            background-color: rgba(61, 255, 139, 0.12);
+            border: 1px solid rgba(61, 255, 139, 0.38);
+            border-radius: 999px;
+            padding: 5px 16px;
+            min-height: 28px;
+        }
+        button.update-btn label {
+            color: #3DFF8B;
+            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-size: 12px;
+            font-weight: 500;
+        }
+        button.update-btn:hover {
+            background-image: none;
+            background-color: #3DFF8B;
+        }
+        button.update-btn:hover label { color: #07190f; }
         .milestone {
             font-size: 12.5px;
             font-weight: 500;
@@ -405,6 +425,16 @@ def run(test_callback=None):
             self.milestone_label.set_no_show_all(True)
             card.pack_start(self.milestone_label, False, False, 0)
 
+            # Optional Update Pill (shown only when a newer GitHub Release exists)
+            self.pending_update = None
+            self.update_button = Gtk.Button(label="يتوفر تحديث جديد — اضغط للتحديث")
+            self.update_button.get_style_context().add_class("update-btn")
+            self.update_button.set_halign(Gtk.Align.CENTER)
+            self.update_button.set_no_show_all(True)
+            self._enable_pointer_cursor(self.update_button)
+            self.update_button.connect("clicked", self.on_update_clicked)
+            card.pack_start(self.update_button, False, False, 0)
+
             # 2. Hero Verse + Optional Tafsir
             scroll = Gtk.ScrolledWindow()
             scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -536,6 +566,43 @@ def run(test_callback=None):
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.shutdown)
             self.show()
             self.schedule()
+            GLib.timeout_add_seconds(3, self._start_update_check)
+
+        def _start_update_check(self):
+            def worker():
+                info = check_for_update(Path(__file__).resolve().parent)
+                if info:
+                    GLib.idle_add(self._show_update_banner, info)
+
+            threading.Thread(target=worker, daemon=True).start()
+            return False
+
+        def _show_update_banner(self, info):
+            self.pending_update = info
+            self.update_button.set_label(f"يتوفر تحديث جديد ({info['tag']}) — اضغط للتحديث")
+            self.update_button.show()
+            return False
+
+        def on_update_clicked(self, *_):
+            if not self.pending_update:
+                return
+            info = self.pending_update
+            self.update_button.set_sensitive(False)
+            self.update_button.set_label("جاري تحميل التحديث...")
+
+            def worker():
+                ok = download_and_install(info)
+                if ok:
+                    GLib.idle_add(Gtk.main_quit)
+                else:
+                    GLib.idle_add(self._reset_update_button)
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _reset_update_button(self):
+            self.update_button.set_sensitive(True)
+            self.update_button.set_label("تعذّر التحديث — اضغط للمحاولة")
+            return False
 
         def _enable_pointer_cursor(self, widget):
             widget.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)

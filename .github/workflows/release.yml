@@ -37,9 +37,15 @@ jobs:
       - name: Install build dependencies
         run: python -m pip install --upgrade pip pyinstaller PySide6
 
+      - name: Stamp build_info.json
+        shell: pwsh
+        run: |
+          $built = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+          @{ sha = "$env:GITHUB_SHA"; built_at = $built } | ConvertTo-Json | Set-Content -Path "build_info.json" -Encoding UTF8
+
       - name: Build Windows app with PyInstaller
         shell: pwsh
-        run: pyinstaller --noconfirm --windowed --name "QuranReminder" --add-data "data;data" --add-data "fonts;fonts" --add-data "progress.py;." --hidden-import progress --paths . platforms/desktop_qt.py
+        run: pyinstaller --noconfirm --windowed --name "QuranReminder" --add-data "data;data" --add-data "fonts;fonts" --add-data "progress.py;." --add-data "updater.py;." --add-data "build_info.json;." --hidden-import progress --hidden-import updater --paths . platforms/desktop_qt.py
 
       - name: Compile Inno Setup installer (.exe)
         shell: pwsh
@@ -76,6 +82,11 @@ jobs:
       - name: Install build dependencies
         run: python3 -m pip install --upgrade pip pyinstaller PySide6
 
+      - name: Stamp build_info.json
+        run: |
+          BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          printf '{"sha":"%s","built_at":"%s"}\n' "$GITHUB_SHA" "$BUILT_AT" > build_info.json
+
       - name: Build macOS .app bundle
         run: |
           pyinstaller --noconfirm --windowed --name "QuranReminder" \
@@ -83,7 +94,10 @@ jobs:
             --add-data "data:data" \
             --add-data "fonts:fonts" \
             --add-data "progress.py:." \
+            --add-data "updater.py:." \
+            --add-data "build_info.json:." \
             --hidden-import progress \
+            --hidden-import updater \
             --paths . \
             platforms/desktop_qt.py
 
@@ -129,7 +143,9 @@ jobs:
             "$PKG/etc/xdg/autostart" \
             release
 
-          cp app.py ui.py progress.py "$PKG/opt/quran-reminder/"
+          BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          printf '{"sha":"%s","built_at":"%s"}\n' "$GITHUB_SHA" "$BUILT_AT" > "$PKG/opt/quran-reminder/build_info.json"
+          cp app.py ui.py progress.py updater.py "$PKG/opt/quran-reminder/"
           cp data/verses.json "$PKG/opt/quran-reminder/data/"
           cp fonts/Alexandria/Alexandria.ttf "$PKG/usr/share/fonts/truetype/quran-reminder/"
           cp fonts/ArefRuqaa/ArefRuqaa-Regular.ttf fonts/ArefRuqaa/ArefRuqaa-Bold.ttf "$PKG/usr/share/fonts/truetype/quran-reminder/"
@@ -203,6 +219,9 @@ jobs:
         with:
           tag_name: ${{ steps.tag.outputs.name }}
           name: "Quran Reminder (${{ steps.tag.outputs.name }})"
+          body: |
+            Quran Reminder installer release for Windows, macOS, and Linux.
+            <!-- build_sha: ${{ github.sha }} -->
           make_latest: true
           files: |
             artifacts/QuranReminder-Setup.exe
