@@ -306,6 +306,34 @@ def run(test_callback=None):
             background-color: rgba(16, 185, 129, 0.16);
         }
         button.reciter-item.selected label { color: #10b981; font-weight: 600; }
+        entry.interval-entry {
+            background-image: none;
+            background-color: #050607;
+            color: #f5f7f8;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 10px;
+            padding: 6px 10px;
+            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-size: 13px;
+            min-width: 90px;
+        }
+        entry.interval-entry:focus { border-color: #10b981; }
+        button.save-interval-btn {
+            background-image: none;
+            background-color: #0e7a5a;
+            border: none;
+            border-radius: 10px;
+            padding: 6px 14px;
+        }
+        button.save-interval-btn label {
+            color: #ffffff;
+            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-size: 12.5px;
+            font-weight: 500;
+        }
+        button.save-interval-btn:hover { background-color: #10b981; }
+        .interval-title { font-size: 12.5px; font-weight: 500; color: #f5f7f8; }
+        .interval-hint { font-size: 11px; color: #7c8791; }
         button.read-btn {
             background-color: #0e7a5a;
             color: #ffffff;
@@ -498,11 +526,19 @@ def run(test_callback=None):
             self.copy_button = IconButton("copy", "نسخ الآية", color="#a8b0b8", size=17)
             self.copy_button.connect("clicked", self.copy_verse)
 
+            self.settings_button = Gtk.MenuButton()
+            self.settings_button.get_style_context().add_class("icon-action")
+            self.settings_button.set_tooltip_text("مدة ظهور الآية (بالدقائق)")
+            self._enable_pointer_cursor(self.settings_button)
+            self.settings_button.add(make_svg_image(IconButton.ICONS["settings"][0], color="#a8b0b8", size=17, stroke_width=1.65))
+            self._build_settings_popover()
+
             left_group.pack_start(self.read_button, False, False, 0)
             left_group.pack_start(sep_left, False, False, 2)
             left_group.pack_start(self.next_button, False, False, 0)
             left_group.pack_start(self.snooze_button, False, False, 0)
             left_group.pack_start(self.copy_button, False, False, 0)
+            left_group.pack_start(self.settings_button, False, False, 0)
 
             # Right side: Tafsir ("أفهم") + Custom Dark Reciter Dropdown + Play/Pause
             right_group = Gtk.Box(spacing=8)
@@ -603,6 +639,65 @@ def run(test_callback=None):
             self.update_button.set_sensitive(True)
             self.update_button.set_label("تعذّر التحديث — اضغط للمحاولة")
             return False
+
+        def _build_settings_popover(self):
+            self.settings_popover = Gtk.Popover.new(self.settings_button)
+            self.settings_popover.set_position(Gtk.PositionType.TOP)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            box.set_margin_top(10)
+            box.set_margin_bottom(10)
+            box.set_margin_start(12)
+            box.set_margin_end(12)
+
+            title = Gtk.Label(label="الآية تظهر كل كام دقيقة؟")
+            title.get_style_context().add_class("interval-title")
+            box.pack_start(title, False, False, 0)
+
+            row = Gtk.Box(spacing=8)
+            row.set_direction(Gtk.TextDirection.LTR)
+            self.interval_entry = Gtk.Entry()
+            self.interval_entry.get_style_context().add_class("interval-entry")
+            self.interval_entry.set_width_chars(8)
+            current_min = round(load_config()["interval_seconds"] / 60, 1)
+            self.interval_entry.set_text(str(int(current_min) if current_min == int(current_min) else current_min))
+            self.interval_entry.connect("activate", self.save_interval)
+
+            save_btn = Gtk.Button(label="حفظ")
+            save_btn.get_style_context().add_class("save-interval-btn")
+            self._enable_pointer_cursor(save_btn)
+            save_btn.connect("clicked", self.save_interval)
+
+            row.pack_start(self.interval_entry, True, True, 0)
+            row.pack_start(save_btn, False, False, 0)
+            box.pack_start(row, False, False, 0)
+
+            self.interval_hint = Gtk.Label(label="مثال: 30 = نص ساعة · 75 = ساعة وربع")
+            self.interval_hint.get_style_context().add_class("interval-hint")
+            box.pack_start(self.interval_hint, False, False, 0)
+
+            box.show_all()
+            self.settings_popover.add(box)
+            self.settings_popover.connect("show", lambda *_: self.window.set_accept_focus(True))
+            self.settings_popover.connect("closed", lambda *_: self.window.set_accept_focus(False))
+            self.settings_button.set_popover(self.settings_popover)
+
+        def save_interval(self, *_):
+            raw = self.interval_entry.get_text().strip().replace(",", ".")
+            try:
+                minutes = float(raw)
+                if minutes <= 0:
+                    raise ValueError("must be positive")
+            except ValueError:
+                self.interval_hint.set_text("اكتب رقم صحيح أكبر من صفر")
+                return
+            seconds = max(10, int(round(minutes * 60)))
+            cfg = load_config()
+            cfg["interval_seconds"] = seconds
+            self.config = cfg
+            write_json(CONFIG, cfg)
+            self.schedule(seconds)
+            self.interval_hint.set_text(f"تم الحفظ: كل {int(minutes) if minutes == int(minutes) else minutes} دقيقة")
+            self.settings_popover.popdown()
 
         def _enable_pointer_cursor(self, widget):
             widget.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)

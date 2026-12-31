@@ -82,11 +82,13 @@ def run_qt():
         QHBoxLayout,
         QLabel,
         QMenu,
+        QLineEdit,
         QProgressBar,
         QPushButton,
         QScrollArea,
         QVBoxLayout,
         QWidget,
+        QWidgetAction,
     )
 
     app = QApplication.instance() or QApplication(sys.argv)
@@ -208,7 +210,14 @@ def run_qt():
             scroll.setWidgetResizable(True)
             scroll.setFrameShape(QFrame.Shape.NoFrame)
             scroll.setMaximumHeight(260)
+            scroll.setAutoFillBackground(False)
+            scroll.viewport().setObjectName("scrollViewport")
+            scroll.viewport().setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            scroll.viewport().setStyleSheet("background-color: #000000; border: none;")
             scroll_content = QWidget()
+            scroll_content.setObjectName("scrollContent")
+            scroll_content.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            scroll_content.setStyleSheet("background-color: #000000;")
             scroll_layout = QVBoxLayout(scroll_content)
             scroll_layout.setContentsMargins(0, 20, 0, 10)
             scroll_layout.setSpacing(14)
@@ -274,10 +283,17 @@ def run_qt():
             self.copy_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             self.copy_btn.clicked.connect(self.copy_verse)
 
+            self.settings_btn = QPushButton("⚙")
+            self.settings_btn.setObjectName("iconBtn")
+            self.settings_btn.setToolTip("مدة ظهور الآية (بالدقائق)")
+            self.settings_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self._build_settings_menu()
+
             dock_layout.addWidget(self.read_btn)
             dock_layout.addWidget(self.next_btn)
             dock_layout.addWidget(self.snooze_btn)
             dock_layout.addWidget(self.copy_btn)
+            dock_layout.addWidget(self.settings_btn)
             dock_layout.addStretch(1)
 
             self.tafsir_btn = QPushButton("أفهم")
@@ -393,7 +409,11 @@ def run_qt():
                 }
                 QProgressBar { background: rgba(255, 255, 255, 0.05); border: none; border-radius: 2px; }
                 QProgressBar::chunk { background: #10b981; border-radius: 2px; }
-                QScrollArea { background: transparent; border: none; }
+                QScrollArea, QWidget#scrollViewport, QWidget#scrollContent {
+                    background: #000000;
+                    background-color: #000000;
+                    border: none;
+                }
             """)
 
             self.timer = QTimer(self)
@@ -436,6 +456,69 @@ def run_qt():
             else:
                 self.update_btn.setEnabled(True)
                 self.update_btn.setText("تعذّر التحديث — اضغط للمحاولة")
+
+        def _build_settings_menu(self):
+            menu = QMenu(self.settings_btn)
+            container = QWidget()
+            container.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            container.setStyleSheet("background-color: #0d0f11; border-radius: 10px;")
+            layout = QVBoxLayout(container)
+            layout.setContentsMargins(10, 10, 10, 10)
+            layout.setSpacing(8)
+
+            title = QLabel("الآية تظهر كل كام دقيقة؟")
+            title.setStyleSheet("font-size: 12px; color: #f5f7f8; font-weight: 500;")
+            layout.addWidget(title)
+
+            row = QHBoxLayout()
+            self.interval_input = QLineEdit()
+            cur_min = round(load_config()["interval_seconds"] / 60, 1)
+            self.interval_input.setText(str(int(cur_min) if cur_min == int(cur_min) else cur_min))
+            self.interval_input.setStyleSheet(
+                "background: #050607; color: #f5f7f8; border: 1px solid rgba(255,255,255,0.16); "
+                "border-radius: 8px; padding: 5px 8px; font-family: 'Alexandria', sans-serif;"
+            )
+            self.interval_input.setFixedWidth(85)
+            self.interval_input.returnPressed.connect(self.save_interval)
+
+            save_btn = QPushButton("حفظ")
+            save_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            save_btn.setStyleSheet(
+                "background: #0e7a5a; color: #fff; border-radius: 8px; padding: 5px 12px;"
+            )
+            save_btn.clicked.connect(self.save_interval)
+
+            row.addWidget(self.interval_input)
+            row.addWidget(save_btn)
+            layout.addLayout(row)
+
+            self.interval_hint = QLabel("مثال: 30 = نص ساعة · 75 = ساعة وربع")
+            self.interval_hint.setStyleSheet("font-size: 11px; color: #7c8791;")
+            layout.addWidget(self.interval_hint)
+
+            action = QWidgetAction(menu)
+            action.setDefaultWidget(container)
+            menu.addAction(action)
+            self.settings_menu = menu
+            self.settings_btn.setMenu(menu)
+
+        def save_interval(self):
+            raw = self.interval_input.text().strip().replace(",", ".")
+            try:
+                minutes = float(raw)
+                if minutes <= 0:
+                    raise ValueError("must be positive")
+            except ValueError:
+                self.interval_hint.setText("اكتب رقم صحيح أكبر من صفر")
+                return
+            seconds = max(10, int(round(minutes * 60)))
+            cfg = load_config()
+            cfg["interval_seconds"] = seconds
+            self.config = cfg
+            write_json(CONFIG, cfg)
+            self.schedule(seconds)
+            self.interval_hint.setText(f"تم الحفظ: كل {int(minutes) if minutes == int(minutes) else minutes} دقيقة")
+            self.settings_menu.close()
 
         def persist(self):
             write_json(STATE, self.progress.to_record())
