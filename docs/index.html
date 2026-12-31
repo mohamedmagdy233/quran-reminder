@@ -885,6 +885,7 @@
 
   function detectOS() {
     const ua = navigator.userAgent.toLowerCase();
+    if (/android|iphone|ipad|ipod|mobile/.test(ua)) return 'mobile';
     if (ua.includes('win')) return 'windows';
     if (ua.includes('mac')) return 'macos';
     if (ua.includes('linux')) return 'linux';
@@ -892,7 +893,9 @@
   }
 
   const os = detectOS();
-  if (os && ASSETS[os]) {
+  if (os === 'mobile') {
+    document.getElementById('detected-note').innerHTML = 'التطبيق مخصّص لأجهزة الكمبيوتر (<strong>Windows / macOS / Linux</strong>) — افتح الرابط من جهازك للتحميل';
+  } else if (os && ASSETS[os]) {
     const info = ASSETS[os];
     document.getElementById(info.card).classList.add('recommended');
     const primary = document.getElementById('primary-dl');
