@@ -24,7 +24,6 @@
       <a href="#features">المميزات</a>
       <a href="https://github.com/mohamedmagdy233/quran-reminder" target="_blank" rel="noopener">GitHub</a>
     </div>
-    <span class="version-badge" id="version-badge">latest</span>
   </nav>
 
   <!-- Hero -->
@@ -287,7 +286,6 @@
     .then(r => r.ok ? r.json() : null)
     .then(release => {
       if (!release || !release.tag_name) return;
-      document.getElementById('version-badge').textContent = release.tag_name;
       const dateStr = release.published_at ? new Date(release.published_at).toLocaleDateString('ar-EG') : '';
       document.getElementById('release-meta').textContent = `أحدث إصدار: ${release.tag_name}${dateStr ? ' · ' + dateStr : ''} — مثبّت مباشر بدون ZIP`;
 
