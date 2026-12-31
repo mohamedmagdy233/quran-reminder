@@ -422,6 +422,9 @@ def run_qt():
 
             self.show_reminder()
             QTimer.singleShot(3000, self._start_update_check)
+            self.update_timer = QTimer(self)
+            self.update_timer.timeout.connect(self._start_update_check)
+            self.update_timer.start(1800 * 1000)
 
         def _start_update_check(self):
             def worker():
@@ -432,10 +435,13 @@ def run_qt():
             threading.Thread(target=worker, daemon=True).start()
 
         def _show_update_banner(self, info):
+            already_same = self.pending_update and self.pending_update.get("sha") == info.get("sha")
             self.pending_update = info
             self.update_btn.setText(f"يتوفر تحديث جديد ({info['tag']}) — اضغط للتحديث")
             self.update_btn.show()
             self.center()
+            if not already_same and not self.isVisible():
+                self.show()
 
         def on_update_clicked(self):
             if not self.pending_update:

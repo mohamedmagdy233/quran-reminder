@@ -603,6 +603,11 @@ def run(test_callback=None):
             self.show()
             self.schedule()
             GLib.timeout_add_seconds(3, self._start_update_check)
+            GLib.timeout_add_seconds(1800, self._periodic_update_check)
+
+        def _periodic_update_check(self):
+            self._start_update_check()
+            return True
 
         def _start_update_check(self):
             def worker():
@@ -614,9 +619,19 @@ def run(test_callback=None):
             return False
 
         def _show_update_banner(self, info):
+            already_same = self.pending_update and self.pending_update.get("sha") == info.get("sha")
             self.pending_update = info
             self.update_button.set_label(f"يتوفر تحديث جديد ({info['tag']}) — اضغط للتحديث")
             self.update_button.show()
+            if not already_same:
+                try:
+                    subprocess.Popen(
+                        ["notify-send", "آية من القرآن", f"يتوفر تحديث جديد ({info['tag']}) — افتح التطبيق للتحديث"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                except OSError:
+                    pass
             return False
 
         def on_update_clicked(self, *_):
