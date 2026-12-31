@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import socket
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -323,6 +324,10 @@ def run_qt():
             self.player = QMediaPlayer()
             self.player.setAudioOutput(self.audio_output)
             self.player.mediaStatusChanged.connect(self._on_media_status)
+            self._afplay_proc = None
+            self._afplay_timer = QTimer(self)
+            self._afplay_timer.setInterval(250)
+            self._afplay_timer.timeout.connect(self._check_afplay)
 
             self.radio_audio_output = QAudioOutput()
             self.radio_audio_output.setVolume(1.0)
@@ -806,14 +811,17 @@ def run_qt():
             else:
                 if not hasattr(self, "_status_popup"):
                     self._status_popup = QMenu(self.check_update_btn)
-                    self._status_popup.setStyleSheet(
-                        "QMenu { background: #0d0f11; color: #f5f7f8; border: 1px solid rgba(255,255,255,0.14); "
-                        "border-radius: 10px; padding: 6px 14px; font-family: 'Alexandria', sans-serif; font-size: 12px; }"
-                    )
+                is_light = self.theme == "light"
+                self._status_popup.setStyleSheet(
+                    f"QMenu {{ background: {'#ffffff' if is_light else '#0d0f11'}; "
+                    f"color: {'#0f172a' if is_light else '#f5f7f8'}; "
+                    f"border: 1px solid {'rgba(15,23,42,0.18)' if is_light else 'rgba(255,255,255,0.14)'}; "
+                    f"border-radius: 10px; padding: 6px 14px; font-family: 'Alexandria', sans-serif; font-size: 12px; }}"
+                )
                 self._status_popup.clear()
                 self._status_popup.addAction("أنت على آخر إصدار")
                 pos = self.check_update_btn.mapToGlobal(self.check_update_btn.rect().topLeft())
-                self._status_popup.popup(pos - self._status_popup.sizeHint().transposed() if False else pos)
+                self._status_popup.popup(pos)
                 self._status_popup.adjustSize()
                 pos.setY(pos.y() - self._status_popup.height() - 6)
                 self._status_popup.move(pos)
@@ -855,16 +863,21 @@ def run_qt():
             self.surah_pos_label.setStyleSheet(f"font-size: 12px; color: {muted};")
             self.overall_label.setStyleSheet(f"font-size: 12px; color: {muted};")
             self.arabic.setStyleSheet(f"font-family: 'Aref Ruqaa', 'Amiri', serif; font-size: 36px; color: {fg};")
-            self.tafsir_text.setStyleSheet(f"font-size: 13.5px; color: {'#334155' if is_light else '#cbd5e1'};")
+            self.tafsir_frame.setStyleSheet(
+                f"QFrame#tafsirCard {{ background: {'rgba(15,23,42,0.05)' if is_light else 'rgba(255,255,255,0.04)'}; border-radius: 16px; }}"
+            )
+            self.tafsir_text.setStyleSheet(f"font-size: 13.5px; color: {'#334155' if is_light else '#cbd5e1'}; background: transparent;")
             dock = self.findChild(QFrame, "dock")
             dock.setStyleSheet(
                 f"QFrame#dock {{ background: {dock_bg}; border: 1px solid {border}; border-radius: 18px; }}"
                 f"QFrame#dock QPushButton {{ color: {icon_fg}; background: transparent; border: 1px solid transparent; outline: none; border-radius: 12px; padding: 6px 10px; }}"
+                f"QFrame#dock QPushButton::menu-indicator {{ image: none; width: 0px; height: 0px; }}"
                 f"QFrame#dock QPushButton:hover {{ background: {hover_bg}; color: {fg}; }}"
                 f"QFrame#dock QPushButton:focus, QFrame#dock QPushButton:pressed {{ outline: none; border-color: transparent; }}"
                 f"QFrame#dock QPushButton#readBtn {{ background: #0e7a5a; color: #ffffff; font-weight: 500; padding: 8px 18px; }}"
                 f"QFrame#dock QPushButton#readBtn:hover {{ background: #10b981; }}"
                 f"QFrame#dock QPushButton#nextBtn {{ color: {accent}; font-size: 16px; min-width: 36px; }}"
+                f"QFrame#dock QPushButton#tafsirBtn[active=\"true\"] {{ background: {'rgba(5,150,105,0.14)' if is_light else 'rgba(16,185,129,0.14)'}; color: {accent}; border: 1px solid {'rgba(5,150,105,0.35)' if is_light else 'rgba(16,185,129,0.30)'}; }}"
                 f"QFrame#dock QPushButton#reciterBtn {{ background: {'#f8f7f3' if is_light else 'rgba(255,255,255,0.05)'}; border: 1px solid {'rgba(15,23,42,0.18)' if is_light else 'rgba(255,255,255,0.09)'}; color: {fg}; border-radius: 10px; padding: 6px 12px; }}"
                 f"QFrame#dock QPushButton#playBtn {{ background: {'#ffffff' if is_light else 'rgba(255,255,255,0.08)'}; border: 1px solid {'rgba(15,23,42,0.18)' if is_light else 'rgba(255,255,255,0.12)'}; color: {fg}; border-radius: 19px; min-width: 38px; max-width: 38px; min-height: 38px; max-height: 38px; padding: 0; }}"
                 f"QFrame#dock QPushButton#playBtn[playing=\"true\"] {{ background: #10b981; border-color: #10b981; color: #02140d; }}"
@@ -1044,10 +1057,23 @@ def run_qt():
         def stop_audio(self):
             self.audio_token += 1
             self.playing = False
+            self._afplay_timer.stop()
+            if self._afplay_proc is not None:
+                try:
+                    self._afplay_proc.terminate()
+                except OSError:
+                    pass
+                self._afplay_proc = None
             self.player.stop()
             self.play_btn.setText("▶")
             self.play_btn.setProperty("playing", False)
             self.play_btn.style().polish(self.play_btn)
+
+        def _check_afplay(self):
+            if self._afplay_proc is not None and self._afplay_proc.poll() is not None:
+                self._afplay_proc = None
+                self._afplay_timer.stop()
+                self.stop_audio()
 
         def _build_radio_menu(self):
             menu = QMenu(self.radio_btn)
@@ -1290,7 +1316,14 @@ def run_qt():
                             tmp.write_bytes(resp.read())
                         tmp.replace(cache_path)
                     self.bridge.ready.emit(token, str(cache_path))
-                except Exception:
+                except Exception as exc:
+                    try:
+                        log_path = STATE.with_name("audio.log")
+                        log_path.parent.mkdir(parents=True, exist_ok=True)
+                        with open(log_path, "a", encoding="utf-8") as lf:
+                            lf.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} reciter={reciter} ayah={number} err={exc!r}\n")
+                    except OSError:
+                        pass
                     self.bridge.failed.emit(token)
 
             threading.Thread(target=fetch, daemon=True).start()
@@ -1298,8 +1331,25 @@ def run_qt():
         def _start_playback(self, token, path_str):
             if token != self.audio_token or not self.playing:
                 return
-            self.player.setSource(QUrl.fromLocalFile(path_str))
-            self.player.play()
+            if sys.platform == "darwin" and os.path.exists("/usr/bin/afplay"):
+                try:
+                    self._afplay_proc = subprocess.Popen(
+                        ["/usr/bin/afplay", path_str],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    self._afplay_timer.start()
+                except Exception as exc:
+                    try:
+                        with open(STATE.with_name("audio.log"), "a", encoding="utf-8") as lf:
+                            lf.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} afplay err={exc!r}\n")
+                    except OSError:
+                        pass
+                    self.stop_audio()
+                    return
+            else:
+                self.player.setSource(QUrl.fromLocalFile(path_str))
+                self.player.play()
             self.play_btn.setText("❚❚")
             self.play_btn.setProperty("playing", True)
             self.play_btn.style().polish(self.play_btn)
