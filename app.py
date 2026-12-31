@@ -392,14 +392,19 @@ def run(test_callback=None):
         }
         #radio-mini {
             background: #0b0c0d;
-            border: 1px solid rgba(16, 185, 129, 0.40);
+            border: 1px solid rgba(16, 185, 129, 0.50);
             border-radius: 999px;
-            padding: 6px 12px;
+            padding: 4px 8px;
+        }
+        #radio-mini.bubble {
+            padding: 6px;
+            border-radius: 999px;
+            border-width: 1.5px;
         }
         #radio-mini label {
             color: #e5e7eb;
             font-family: 'Alexandria', 'Noto Sans Arabic';
-            font-size: 12px;
+            font-size: 11.5px;
             font-weight: 500;
         }
         button.mini-btn {
@@ -407,21 +412,23 @@ def run(test_callback=None):
             background-color: rgba(255, 255, 255, 0.08);
             border: none;
             border-radius: 999px;
-            padding: 4px 10px;
-            min-height: 26px;
+            padding: 2px 6px;
+            min-width: 24px;
+            min-height: 24px;
         }
-        button.mini-btn label { color: #f5f7f8; font-size: 11.5px; }
+        button.mini-btn label { color: #f5f7f8; font-size: 11px; }
         button.mini-btn:hover { background-color: rgba(16, 185, 129, 0.25); }
         button.mini-stop {
             background-image: none;
-            background-color: rgba(239, 68, 68, 0.22);
+            background-color: rgba(239, 68, 68, 0.24);
             border: none;
             border-radius: 999px;
-            padding: 4px 10px;
-            min-height: 26px;
+            padding: 2px 6px;
+            min-width: 24px;
+            min-height: 24px;
         }
-        button.mini-stop label { color: #fca5a5; font-size: 11.5px; font-weight: 600; }
-        button.mini-stop:hover { background-color: rgba(239, 68, 68, 0.36); }
+        button.mini-stop label { color: #fca5a5; font-size: 11px; font-weight: 600; }
+        button.mini-stop:hover { background-color: rgba(239, 68, 68, 0.40); }
         button.reciter-item.selected label { color: #10b981; font-weight: 600; }
         entry.interval-entry {
             background-image: none;
@@ -1080,44 +1087,117 @@ def run(test_callback=None):
             self.radio_mini.set_skip_pager_hint(True)
             self.radio_mini.set_app_paintable(True)
             self.radio_mini.set_visual(self.radio_mini.get_screen().get_rgba_visual())
+            self.radio_mini.add_events(
+                Gdk.EventMask.BUTTON_PRESS_MASK
+                | Gdk.EventMask.BUTTON_RELEASE_MASK
+                | Gdk.EventMask.POINTER_MOTION_MASK
+            )
+            self._mini_drag = None
+            self._mini_dragged = False
+            self.radio_collapsed = False
+            self.radio_mini_positioned = False
+            self.radio_mini.connect("button-press-event", self._on_mini_press)
+            self.radio_mini.connect("motion-notify-event", self._on_mini_motion)
+            self.radio_mini.connect("button-release-event", self._on_mini_release)
 
-            pill = Gtk.Box(spacing=8)
+            pill = Gtk.Box(spacing=5)
             pill.set_direction(Gtk.TextDirection.LTR)
             pill.set_name("radio-mini")
+            self.mini_pill = pill
 
-            self.mini_stop_btn = Gtk.Button(label="■ إيقاف")
+            # Collapsed Messenger-style bubble icon
+            self.mini_bubble_icon = make_svg_image(IconButton.ICONS["radio"][0], color="#10b981", size=20, stroke_width=1.9)
+            self.mini_bubble_icon.set_no_show_all(True)
+
+            # Expanded compact controls
+            self.mini_controls = Gtk.Box(spacing=5)
+            self.mini_controls.set_direction(Gtk.TextDirection.LTR)
+
+            self.mini_stop_btn = Gtk.Button(label="■")
+            self.mini_stop_btn.set_tooltip_text("إيقاف الإذاعة")
             self.mini_stop_btn.get_style_context().add_class("mini-stop")
             self._enable_pointer_cursor(self.mini_stop_btn)
             self.mini_stop_btn.connect("clicked", lambda *_: self.stop_radio())
 
             self.mini_toggle_btn = Gtk.Button(label="❚❚")
+            self.mini_toggle_btn.set_tooltip_text("إيقاف مؤقت / تشغيل")
             self.mini_toggle_btn.get_style_context().add_class("mini-btn")
             self._enable_pointer_cursor(self.mini_toggle_btn)
             self.mini_toggle_btn.connect("clicked", self.toggle_radio_pause)
 
-            self.mini_label = Gtk.Label(label="إذاعة القرآن")
+            self.mini_label = Gtk.Label(label="الإذاعة")
+
+            self.mini_collapse_btn = Gtk.Button(label="—")
+            self.mini_collapse_btn.set_tooltip_text("تصغير ككورة")
+            self.mini_collapse_btn.get_style_context().add_class("mini-btn")
+            self._enable_pointer_cursor(self.mini_collapse_btn)
+            self.mini_collapse_btn.connect("clicked", lambda *_: self._set_radio_collapsed(True))
+
             self.mini_open_btn = Gtk.Button(label="الآية")
+            self.mini_open_btn.set_tooltip_text("فتح نافذة الآية")
             self.mini_open_btn.get_style_context().add_class("mini-btn")
             self._enable_pointer_cursor(self.mini_open_btn)
             self.mini_open_btn.connect("clicked", lambda *_: self.show())
 
-            pill.pack_start(self.mini_stop_btn, False, False, 0)
-            pill.pack_start(self.mini_toggle_btn, False, False, 0)
-            pill.pack_start(self.mini_label, False, False, 4)
-            pill.pack_start(self.mini_open_btn, False, False, 0)
+            self.mini_controls.pack_start(self.mini_stop_btn, False, False, 0)
+            self.mini_controls.pack_start(self.mini_toggle_btn, False, False, 0)
+            self.mini_controls.pack_start(self.mini_label, False, False, 3)
+            self.mini_controls.pack_start(self.mini_collapse_btn, False, False, 0)
+            self.mini_controls.pack_start(self.mini_open_btn, False, False, 0)
+
+            pill.pack_start(self.mini_bubble_icon, False, False, 2)
+            pill.pack_start(self.mini_controls, False, False, 0)
             pill.show_all()
             self.radio_mini.add(pill)
             self.radio_mini.hide()
             self.radio_paused = False
 
+        def _set_radio_collapsed(self, collapsed):
+            self.radio_collapsed = collapsed
+            ctx = self.mini_pill.get_style_context()
+            if collapsed:
+                self.mini_controls.hide()
+                self.mini_bubble_icon.show()
+                ctx.add_class("bubble")
+                self.radio_mini.resize(40, 40)
+            else:
+                self.mini_bubble_icon.hide()
+                self.mini_controls.show_all()
+                ctx.remove_class("bubble")
+                self.radio_mini.resize(1, 1)
+
+        def _on_mini_press(self, _widget, event):
+            if event.button == 1:
+                wx, wy = self.radio_mini.get_position()
+                self._mini_drag = (event.x_root - wx, event.y_root - wy, event.x_root, event.y_root)
+                self._mini_dragged = False
+            return False
+
+        def _on_mini_motion(self, _widget, event):
+            if self._mini_drag:
+                dx, dy, sx, sy = self._mini_drag
+                if abs(event.x_root - sx) > 5 or abs(event.y_root - sy) > 5:
+                    self._mini_dragged = True
+                if self._mini_dragged:
+                    self.radio_mini.move(int(event.x_root - dx), int(event.y_root - dy))
+                    self.radio_mini_positioned = True
+            return False
+
+        def _on_mini_release(self, _widget, _event):
+            was_dragged = self._mini_dragged
+            self._mini_drag = None
+            if not was_dragged and self.radio_collapsed:
+                self._set_radio_collapsed(False)
+            return False
+
         def _position_mini_bar(self):
-            monitor = Gdk.Display.get_default().get_monitor(0)
-            geo = monitor.get_geometry()
             self.radio_mini.show_all()
-            alloc = self.radio_mini.get_allocation()
-            w = max(240, alloc.width)
-            h = max(42, alloc.height)
-            self.radio_mini.move(geo.x + geo.width - w - 24, geo.y + geo.height - h - 56)
+            self._set_radio_collapsed(self.radio_collapsed)
+            if not self.radio_mini_positioned:
+                monitor = Gdk.Display.get_default().get_monitor(0)
+                geo = monitor.get_geometry()
+                self.radio_mini.move(geo.x + geo.width - 230, geo.y + geo.height - 96)
+                self.radio_mini_positioned = True
 
         def toggle_radio_pause(self, *_):
             if not self.radio_player or Gst is None or not self.radio_active_id:
@@ -1147,7 +1227,8 @@ def run(test_callback=None):
             self.radio_player.set_state(Gst.State.PLAYING)
             self.radio_button.get_style_context().add_class("icon-active")
             self.radio_stop_btn.show()
-            self.mini_label.set_text(label_text)
+            short_name = label_text.replace("قرآن متواصل — ", "").replace("إذاعة ", "")
+            self.mini_label.set_text(short_name)
             self.mini_toggle_btn.set_label("❚❚")
             for sid, btn in self.radio_item_buttons.items():
                 ctx = btn.get_style_context()

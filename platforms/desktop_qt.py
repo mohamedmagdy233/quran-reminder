@@ -900,7 +900,37 @@ def run_qt():
             self._build_radio_mini_bar()
 
         def _build_radio_mini_bar(self):
-            mini = QWidget()
+            parent_win = self
+
+            class DraggableMini(QWidget):
+                def __init__(self):
+                    super().__init__()
+                    self._drag_offset = None
+                    self._drag_start = None
+                    self._dragged = False
+
+                def mousePressEvent(self, event):
+                    if event.button() == Qt.MouseButton.LeftButton:
+                        self._drag_start = event.globalPosition().toPoint()
+                        self._drag_offset = self._drag_start - self.frameGeometry().topLeft()
+                        self._dragged = False
+
+                def mouseMoveEvent(self, event):
+                    if self._drag_offset is not None:
+                        cur = event.globalPosition().toPoint()
+                        if (cur - self._drag_start).manhattanLength() > 5:
+                            self._dragged = True
+                        if self._dragged:
+                            self.move(cur - self._drag_offset)
+                            parent_win.radio_mini_positioned = True
+
+                def mouseReleaseEvent(self, event):
+                    was_dragged = self._dragged
+                    self._drag_offset = None
+                    if not was_dragged and parent_win.radio_collapsed:
+                        parent_win._set_radio_collapsed(False)
+
+            mini = DraggableMini()
             mini.setWindowFlags(
                 Qt.WindowType.FramelessWindowHint
                 | Qt.WindowType.WindowStaysOnTopHint
@@ -909,42 +939,80 @@ def run_qt():
             )
             mini.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
             mini.setStyleSheet(
-                "QWidget { background: #0b0c0d; border: 1px solid rgba(16,185,129,0.45); border-radius: 18px; "
-                "color: #f5f7f8; font-family: 'Alexandria', 'Segoe UI', sans-serif; font-size: 12px; }"
-                "QPushButton { background: rgba(255,255,255,0.08); border: none; border-radius: 11px; padding: 4px 10px; color: #f5f7f8; }"
+                "QWidget { background: #0b0c0d; border: 1px solid rgba(16,185,129,0.5); border-radius: 19px; "
+                "color: #f5f7f8; font-family: 'Alexandria', 'Segoe UI', sans-serif; font-size: 11.5px; }"
+                "QPushButton { background: rgba(255,255,255,0.08); border: none; border-radius: 11px; padding: 3px 7px; color: #f5f7f8; min-width: 22px; min-height: 22px; }"
                 "QPushButton:hover { background: rgba(16,185,129,0.28); }"
                 "QPushButton#miniStop { background: rgba(239,68,68,0.24); color: #fca5a5; font-weight: 600; }"
-                "QPushButton#miniStop:hover { background: rgba(239,68,68,0.38); }"
+                "QPushButton#miniStop:hover { background: rgba(239,68,68,0.40); }"
             )
             lay = QHBoxLayout(mini)
-            lay.setContentsMargins(10, 6, 10, 6)
-            lay.setSpacing(6)
-            stop_b = QPushButton("■ إيقاف")
+            lay.setContentsMargins(7, 5, 7, 5)
+            lay.setSpacing(4)
+
+            self.mini_bubble_lbl = QLabel("◉")
+            self.mini_bubble_lbl.setStyleSheet("border: none; color: #10b981; font-size: 20px; padding: 2px 4px;")
+            self.mini_bubble_lbl.setCursor(QCursor(Qt.CursorShape.OpenHandCursor))
+            self.mini_bubble_lbl.hide()
+
+            self.mini_controls = QWidget()
+            self.mini_controls.setStyleSheet("border: none; background: transparent;")
+            ctrl_lay = QHBoxLayout(self.mini_controls)
+            ctrl_lay.setContentsMargins(0, 0, 0, 0)
+            ctrl_lay.setSpacing(4)
+
+            stop_b = QPushButton("■")
             stop_b.setObjectName("miniStop")
+            stop_b.setToolTip("إيقاف الإذاعة")
             stop_b.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             stop_b.clicked.connect(self.stop_radio)
+
             self.mini_toggle_btn = QPushButton("❚❚")
+            self.mini_toggle_btn.setToolTip("إيقاف مؤقت / تشغيل")
             self.mini_toggle_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             self.mini_toggle_btn.clicked.connect(self.toggle_radio_pause)
-            self.mini_label = QLabel("إذاعة القرآن")
+
+            self.mini_label = QLabel("الإذاعة")
             self.mini_label.setStyleSheet("border: none; padding: 0 4px;")
+
+            collapse_b = QPushButton("—")
+            collapse_b.setToolTip("تصغير ككورة")
+            collapse_b.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            collapse_b.clicked.connect(lambda: self._set_radio_collapsed(True))
+
             open_b = QPushButton("الآية")
+            open_b.setToolTip("فتح نافذة الآية")
             open_b.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             open_b.clicked.connect(self.show_reminder)
-            lay.addWidget(stop_b)
-            lay.addWidget(self.mini_toggle_btn)
-            lay.addWidget(self.mini_label)
-            lay.addWidget(open_b)
+
+            ctrl_lay.addWidget(stop_b)
+            ctrl_lay.addWidget(self.mini_toggle_btn)
+            ctrl_lay.addWidget(self.mini_label)
+            ctrl_lay.addWidget(collapse_b)
+            ctrl_lay.addWidget(open_b)
+
+            lay.addWidget(self.mini_bubble_lbl)
+            lay.addWidget(self.mini_controls)
             self.radio_mini = mini
             self.radio_paused = False
+            self.radio_collapsed = False
+            self.radio_mini_positioned = False
+
+        def _set_radio_collapsed(self, collapsed):
+            self.radio_collapsed = collapsed
+            self.mini_controls.setVisible(not collapsed)
+            self.mini_bubble_lbl.setVisible(collapsed)
+            self.radio_mini.adjustSize()
 
         def _position_mini_bar(self):
-            self.radio_mini.adjustSize()
-            screen = QGuiApplication.primaryScreen().availableGeometry()
-            self.radio_mini.move(
-                screen.x() + screen.width() - self.radio_mini.width() - 24,
-                screen.y() + screen.height() - self.radio_mini.height() - 24,
-            )
+            self._set_radio_collapsed(self.radio_collapsed)
+            if not self.radio_mini_positioned:
+                screen = QGuiApplication.primaryScreen().availableGeometry()
+                self.radio_mini.move(
+                    screen.x() + screen.width() - self.radio_mini.width() - 24,
+                    screen.y() + screen.height() - self.radio_mini.height() - 24,
+                )
+                self.radio_mini_positioned = True
             self.radio_mini.show()
 
         def toggle_radio_pause(self):
@@ -967,7 +1035,8 @@ def run_qt():
             self.radio_player.setSource(QUrl(url))
             self.radio_player.play()
             self.radio_stop_action.setVisible(True)
-            self.mini_label.setText(label_text)
+            short_name = label_text.replace("قرآن متواصل — ", "").replace("إذاعة ", "")
+            self.mini_label.setText(short_name)
             self.mini_toggle_btn.setText("❚❚")
             self.radio_btn.setStyleSheet("font-size: 16px; min-width: 36px; color: #10b981;")
             self.radio_btn.setToolTip(f"شغّال: {label_text}")
