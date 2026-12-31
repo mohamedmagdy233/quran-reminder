@@ -2,9 +2,11 @@
 """A minimal pitch-black Quran overlay with daily target, streak, Al-Muyassar tafsir, and cached audio."""
 import fcntl
 import json
+import math
 import os
 from pathlib import Path
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -192,6 +194,17 @@ def normalize_ar(text):
     )
 
 
+def has_internet(timeout=1.5):
+    """Fast TCP connectivity check for radio streaming."""
+    for host, port in (("1.1.1.1", 443), ("8.8.8.8", 53)):
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def to_arabic_digits(number):
     return str(number).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
 
@@ -247,9 +260,12 @@ def _terminate_other_instances():
         if pid == my_pid:
             continue
         try:
-            cmdline = (proc / "cmdline").read_bytes().decode("utf-8", errors="ignore").replace("\x00", " ")
-            if "quran-reminder/app.py" in cmdline and "python" in cmdline:
-                os.kill(pid, signal.SIGTERM)
+            args = [a for a in (proc / "cmdline").read_bytes().decode("utf-8", errors="ignore").split("\x00") if a]
+            if len(args) >= 2:
+                exe = Path(args[0]).name
+                script = args[1]
+                if exe.startswith("python") and script.endswith("quran-reminder/app.py"):
+                    os.kill(pid, signal.SIGTERM)
         except (OSError, ValueError):
             continue
 
@@ -464,11 +480,40 @@ def run(test_callback=None):
         popover, popover.background {
             background-image: none;
             background-color: #0d0f11;
-            border: 1px solid rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 14px;
-            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85);
+            box-shadow: none;
             padding: 6px;
         }
+        popover.light, popover.light.background {
+            background-image: none;
+            background-color: #ffffff;
+            border: 1px solid rgba(15, 23, 42, 0.18);
+            box-shadow: none;
+        }
+        popover.light label { color: #0f172a; }
+        popover.light .interval-title { color: #0f172a; }
+        popover.light .interval-hint { color: #64748b; }
+        popover.light entry {
+            background-image: none;
+            background-color: #f8fafc;
+            color: #0f172a;
+            border-color: rgba(15, 23, 42, 0.20);
+        }
+        popover.light button.reciter-item label { color: #1e293b; }
+        popover.light button.reciter-item:hover {
+            background-color: rgba(5, 150, 105, 0.12);
+        }
+        popover.light button.reciter-item:hover label { color: #047857; }
+        popover.light button.reciter-item.selected {
+            background-color: rgba(5, 150, 105, 0.14);
+        }
+        popover.light button.reciter-item.selected label { color: #047857; }
+        popover.light button.radio-stop-btn {
+            background-color: rgba(220, 38, 38, 0.10);
+            border-color: rgba(220, 38, 38, 0.35);
+        }
+        popover.light button.radio-stop-btn label { color: #b91c1c; }
         button.reciter-item {
             background-image: none;
             background-color: transparent;
@@ -639,24 +684,31 @@ def run(test_callback=None):
         #card.light .tafsir-tag { color: #059669; }
         #card.light .tafsir-text { color: #334155; }
         #card.light #dock {
-            background: #f0efe9;
-            border-color: rgba(17, 24, 39, 0.10);
+            background: #e7e5dc;
+            border-color: rgba(15, 23, 42, 0.14);
         }
-        #card.light .dock-sep { background: rgba(17, 24, 39, 0.12); }
+        #card.light .dock-sep { background: rgba(15, 23, 42, 0.16); }
         #card.light button { color: #334155; }
-        #card.light button:hover { background-color: rgba(15, 23, 42, 0.07); color: #0f172a; }
+        #card.light button label { color: #334155; }
+        #card.light button:hover { background-color: rgba(15, 23, 42, 0.09); color: #0f172a; }
+        #card.light button:hover label { color: #0f172a; }
         #card.light button.read-btn { background-color: #0e7a5a; color: #ffffff; }
         #card.light button.read-btn label { color: #ffffff; }
         #card.light button.read-btn:hover { background-color: #10b981; }
-        #card.light button.reciter-trigger {
-            background-color: rgba(15, 23, 42, 0.05);
-            border-color: rgba(15, 23, 42, 0.12);
-            color: #111827;
+        #card.light button.read-btn:hover label { color: #ffffff; }
+        #card.light button.icon-active {
+            background-color: rgba(5, 150, 105, 0.14);
+            border-color: rgba(5, 150, 105, 0.35);
         }
-        #card.light button.reciter-trigger label { color: #111827; }
+        #card.light button.reciter-trigger {
+            background-color: #f8f7f3;
+            border-color: rgba(15, 23, 42, 0.18);
+            color: #0f172a;
+        }
+        #card.light button.reciter-trigger label { color: #0f172a; }
         #card.light #play-btn {
-            background-color: rgba(15, 23, 42, 0.08);
-            border-color: rgba(15, 23, 42, 0.14);
+            background-color: #ffffff;
+            border-color: rgba(15, 23, 42, 0.18);
         }
         #card.light #play-btn.playing {
             background-color: #10b981;
@@ -1136,7 +1188,7 @@ def run(test_callback=None):
             if timer:
                 GLib.source_remove(timer)
                 self._spin_timer = None
-            self.check_update_btn.set_icon("refresh", color="#a8b0b8")
+            self.check_update_btn.set_icon("refresh", color="#334155" if self.theme == "light" else "#a8b0b8")
 
         def _on_manual_update_result(self, info):
             self._stop_refresh_spin()
@@ -1215,8 +1267,31 @@ def run(test_callback=None):
             container.show_all()
             self.radio_stop_btn.hide()
             self.radio_popover.add(container)
+            self.radio_popover.connect("show", self._check_radio_internet)
             self.radio_button.set_popover(self.radio_popover)
             self._build_radio_mini_bar()
+
+        def _check_radio_internet(self, *_):
+            def worker():
+                if not has_internet():
+                    GLib.idle_add(self._show_radio_offline_modal)
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _show_radio_offline_modal(self):
+            self.radio_popover.popdown()
+            dialog = Gtk.MessageDialog(
+                transient_for=self.window,
+                modal=True,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.OK,
+                text="يجب الاتصال بالإنترنت أولاً",
+            )
+            dialog.format_secondary_text("إذاعة القرآن الكريم تحتاج اتصالاً بالإنترنت للتشغيل.")
+            dialog.set_title("إذاعة القرآن الكريم")
+            dialog.run()
+            dialog.destroy()
+            return False
 
         def _build_radio_mini_bar(self):
             self._mini_drag = None
@@ -1225,6 +1300,8 @@ def run(test_callback=None):
             self.radio_mini_positioned = False
             self.radio_paused = False
             self._mini_pos = None
+            self._last_bar_x = 0
+            self._last_bar_y = 0
 
             # 1) Compact expanded bar window
             self.radio_mini = Gtk.Window(title="إذاعة القرآن")
@@ -1304,7 +1381,15 @@ def run(test_callback=None):
             bubble_btn.get_style_context().add_class("bubble-circle")
             bubble_btn.set_tooltip_text("اضغط للفتح · اسحب للتحريك")
             bubble_btn.set_size_request(52, 52)
-            bubble_btn.add(make_svg_image(IconButton.ICONS["radio"][0], color="#10b981", size=22, stroke_width=1.9))
+            self.bubble_btn = bubble_btn
+            self._wave_phase = 0.0
+            self._wave_timer = None
+            self._wave_area = Gtk.DrawingArea()
+            self._wave_area.set_size_request(24, 24)
+            self._wave_area.set_halign(Gtk.Align.CENTER)
+            self._wave_area.set_valign(Gtk.Align.CENTER)
+            self._wave_area.connect("draw", self._draw_bubble_wave)
+            bubble_btn.add(self._wave_area)
             self._enable_pointer_cursor(bubble_btn)
             bubble_btn.add_events(
                 Gdk.EventMask.BUTTON_PRESS_MASK
@@ -1318,7 +1403,49 @@ def run(test_callback=None):
             bubble_box.pack_start(bubble_btn, False, False, 0)
             bubble_box.show_all()
             self.radio_bubble.add(bubble_box)
+            self.radio_bubble.set_position(Gtk.WindowPosition.NONE)
+            self.radio_mini.set_position(Gtk.WindowPosition.NONE)
             self.radio_bubble.hide()
+
+        def _draw_bubble_wave(self, widget, cr):
+            w = widget.get_allocated_width()
+            h = widget.get_allocated_height()
+            cy = h / 2.0
+            bar_w = 3.2
+            gap = 3.4
+            total_w = 3 * bar_w + 2 * gap
+            start_x = (w - total_w) / 2.0
+            paused = getattr(self, "radio_paused", False)
+            cr.set_source_rgb(0x10 / 255.0, 0xb9 / 255.0, 0x81 / 255.0)
+            offsets = (0.0, 1.35, 2.7)
+            for i, off in enumerate(offsets):
+                if paused:
+                    bh = 4.0
+                else:
+                    s = (math.sin(self._wave_phase + off) + 1.0) * 0.5
+                    bh = 5.0 + s * 13.0
+                x = start_x + i * (bar_w + gap)
+                y = cy - bh / 2.0
+                r = bar_w / 2.0
+                cr.new_sub_path()
+                cr.arc(x + r, y + r, r, math.pi, 0)
+                cr.arc(x + r, y + bh - r, r, 0, math.pi)
+                cr.close_path()
+                cr.fill()
+            return False
+
+        def _tick_bubble_wave(self):
+            if not getattr(self, "radio_active_id", None) or not self.radio_bubble.get_visible():
+                self._wave_timer = None
+                return False
+            self._wave_phase += 0.22
+            self._wave_area.queue_draw()
+            return True
+
+        def _ensure_bubble_wave(self):
+            self._wave_area.queue_draw()
+            if self._wave_timer is None:
+                self._wave_timer = GLib.timeout_add(33, self._tick_bubble_wave)
 
         def _is_wayland(self):
             display = Gdk.Display.get_default()
@@ -1338,24 +1465,38 @@ def run(test_callback=None):
             self.radio_collapsed = collapsed
             if collapsed:
                 if self.radio_mini.get_visible():
-                    self._mini_pos = self.radio_mini.get_position()
+                    mx, my = self.radio_mini.get_position()
+                    mw, _mh = self.radio_mini.get_size()
+                    # Keep the bubble anchored to the bar's RIGHT edge so it never jumps left
+                    if self._mini_pos is None or abs(mx - self._last_bar_x) > 2 or abs(my - self._last_bar_y) > 2:
+                        self._mini_pos = (mx + mw - 52, my)
                 self.radio_mini.hide()
                 bx = by = None
                 if self._mini_pos:
-                    bx, by = self._clamp_to_monitor(self._mini_pos[0], self._mini_pos[1], 56, 56)
+                    bx, by = self._clamp_to_monitor(self._mini_pos[0], self._mini_pos[1], 52, 52)
+                    self._mini_pos = (bx, by)
                     self.radio_bubble.move(bx, by)
                 self.radio_bubble.show_all()
                 if bx is not None and by is not None:
                     self.radio_bubble.move(bx, by)
+                self._ensure_bubble_wave()
             else:
                 if self.radio_bubble.get_visible():
                     self._mini_pos = self.radio_bubble.get_position()
                 self.radio_bubble.hide()
                 self.radio_mini.show_all()
-                pref_w = max(290, self.radio_mini.get_preferred_width()[1])
-                pref_h = max(44, self.radio_mini.get_preferred_height()[1])
+                pref_w = self.radio_mini.get_preferred_width()[1]
+                pref_h = self.radio_mini.get_preferred_height()[1]
                 if self._mini_pos:
-                    mx, my = self._clamp_to_monitor(self._mini_pos[0], self._mini_pos[1], pref_w, pref_h)
+                    # Anchor bar's RIGHT edge to the bubble's RIGHT edge (zero gap, exact spot)
+                    bx, by = self._mini_pos
+                    monitor = Gdk.Display.get_default().get_monitor(0)
+                    wa = monitor.get_workarea()
+                    mx = max(wa.x + 8, min(bx + 52 - pref_w, wa.x + wa.width - pref_w - 8))
+                    my = max(wa.y + 8, min(by, wa.y + wa.height - pref_h - 8))
+                    mx, my = int(mx), int(my)
+                    self._last_bar_x, self._last_bar_y = mx, my
+                    self.radio_mini.move(mx, my)
                     self.radio_mini.move(mx, my)
 
         def _on_win_press(self, win, event):
@@ -1394,7 +1535,7 @@ def run(test_callback=None):
             if not self.radio_mini_positioned:
                 monitor = Gdk.Display.get_default().get_monitor(0)
                 wa = monitor.get_workarea()
-                self._mini_pos = (wa.x + wa.width - 74, wa.y + wa.height - 74)
+                self._mini_pos = (wa.x + wa.width - 68, wa.y + int(wa.height * 0.65))
                 self.radio_mini_positioned = True
             self._set_radio_collapsed(self.radio_collapsed)
 
@@ -1471,17 +1612,50 @@ def run(test_callback=None):
 
             self.radio_reconnect_timer = GLib.timeout_add_seconds(3, reconnect)
 
+        def _set_menu_button_icon(self, btn, icon_name, color, size=17, stroke_width=1.65):
+            child = btn.get_child()
+            if child is not None:
+                btn.remove(child)
+            img = make_svg_image(IconButton.ICONS[icon_name][0], color=color, size=size, stroke_width=stroke_width)
+            img.show()
+            btn.add(img)
+
         def _apply_theme(self):
             is_light = self.theme == "light"
             ctx = self.card.get_style_context()
+            popovers = (
+                getattr(self, "settings_popover", None),
+                getattr(self, "radio_popover", None),
+                getattr(self, "reciter_popover", None),
+                getattr(self, "status_popover", None),
+            )
             if is_light:
                 ctx.add_class("light")
-                self.theme_button.set_icon("sun", color="#b45309")
-                self.play_button.set_icon("pause" if self.playing else "play", color="#02140d" if self.playing else "#0f172a")
+                for pop in popovers:
+                    if pop is not None:
+                        pop.get_style_context().add_class("light")
+                icon_color = "#1f2937"
+                accent = "#059669"
+                sw = 1.85
+                self.theme_button.set_icon("sun", color="#b45309", stroke_width=1.85)
+                self.play_button.set_icon("pause" if self.playing else "play", color="#02140d" if self.playing else "#1f2937", stroke_width=1.85)
             else:
                 ctx.remove_class("light")
-                self.theme_button.set_icon("moon", color="#a8b0b8")
-                self.play_button.set_icon("pause" if self.playing else "play", color="#02140d" if self.playing else "#f5f7f8")
+                for pop in popovers:
+                    if pop is not None:
+                        pop.get_style_context().remove_class("light")
+                icon_color = "#a8b0b8"
+                accent = "#10b981"
+                sw = 1.65
+                self.theme_button.set_icon("moon", color="#a8b0b8", stroke_width=1.65)
+                self.play_button.set_icon("pause" if self.playing else "play", color="#02140d" if self.playing else "#f5f7f8", stroke_width=1.65)
+            self.next_button.set_icon("next", color=accent, stroke_width=sw)
+            self.snooze_button.set_icon("snooze", color=icon_color, stroke_width=sw)
+            self.copy_button.set_icon("copy", color=icon_color, stroke_width=sw)
+            self.check_update_btn.set_icon("refresh", color=icon_color, stroke_width=sw)
+            self.tafsir_button.set_icon("book", color=accent if self.tafsir_open else icon_color, stroke_width=sw)
+            self._set_menu_button_icon(self.settings_button, "settings", color=icon_color, size=17, stroke_width=sw)
+            self._set_menu_button_icon(self.radio_button, "radio", color=accent if self.radio_active_id else icon_color, size=17, stroke_width=sw)
 
         def toggle_theme(self, *_):
             self.theme = "light" if self.theme == "dark" else "dark"
@@ -1569,7 +1743,7 @@ def run(test_callback=None):
                 self.play_button.add(spinner)
                 spinner.show()
             else:
-                self.play_button.set_icon("play", color="#f5f7f8")
+                self.play_button.set_icon("play", color="#0f172a" if self.theme == "light" else "#f5f7f8")
 
         def stop_audio(self):
             self.audio_token += 1
@@ -1595,7 +1769,7 @@ def run(test_callback=None):
 
         def _reset_copy_icon(self):
             self.copy_reset_timer = None
-            self.copy_button.set_icon("copy", color="#a8b0b8")
+            self.copy_button.set_icon("copy", color="#334155" if self.theme == "light" else "#a8b0b8")
             return False
 
         def _on_reciter_popover_open(self, *_):
@@ -1702,7 +1876,7 @@ def run(test_callback=None):
             else:
                 self.tafsir_box.hide()
                 self.tafsir_button.get_style_context().remove_class("icon-active")
-                self.tafsir_button.set_icon("book", color="#a8b0b8")
+                self.tafsir_button.set_icon("book", color="#334155" if self.theme == "light" else "#a8b0b8")
             self.status()
 
         def confirm_reading(self, *_):
@@ -1724,7 +1898,7 @@ def run(test_callback=None):
             self.tafsir_open = False
             self.tafsir_box.hide()
             self.tafsir_button.get_style_context().remove_class("icon-active")
-            self.tafsir_button.set_icon("book", color="#a8b0b8")
+            self.tafsir_button.set_icon("book", color="#334155" if self.theme == "light" else "#a8b0b8")
             self._render_current_verse()
             self.cancel_timer()
 
@@ -1775,7 +1949,7 @@ def run(test_callback=None):
             self.tafsir_open = False
             self.tafsir_box.hide()
             self.tafsir_button.get_style_context().remove_class("icon-active")
-            self.tafsir_button.set_icon("book", color="#a8b0b8")
+            self.tafsir_button.set_icon("book", color="#334155" if self.theme == "light" else "#a8b0b8")
             Gtk.Widget.set_opacity(self.window, 0)
             self.window.show_all()
             if not self.tafsir_open:

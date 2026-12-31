@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import socket
 import sys
 import threading
 import time
@@ -205,6 +206,17 @@ def normalize_ar(text):
     )
 
 
+def has_internet(timeout=1.5):
+    """Fast TCP connectivity check for radio streaming."""
+    for host, port in (("1.1.1.1", 443), ("8.8.8.8", 53)):
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def to_arabic_digits(number):
     return str(number).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
 
@@ -221,6 +233,7 @@ def run_qt():
         QLabel,
         QMenu,
         QLineEdit,
+        QMessageBox,
         QProgressBar,
         QPushButton,
         QScrollArea,
@@ -269,6 +282,7 @@ def run_qt():
         update_ready = Signal(dict)
         manual_update_result = Signal(object)
         update_done = Signal(bool)
+        radio_offline = Signal()
 
     class ReminderWindow(QWidget):
         def __init__(self):
@@ -287,6 +301,7 @@ def run_qt():
             self.bridge.update_ready.connect(self._show_update_banner)
             self.bridge.manual_update_result.connect(self._on_manual_update_result)
             self.bridge.update_done.connect(self._on_update_done)
+            self.bridge.radio_offline.connect(self._show_radio_offline_modal)
             self.pending_update = None
 
             self.audio_output = QAudioOutput()
@@ -808,10 +823,13 @@ def run_qt():
         def _apply_theme(self):
             is_light = self.theme == "light"
             bg = "#faf9f6" if is_light else "#000000"
-            dock_bg = "#f0efe9" if is_light else "#0b0c0d"
+            dock_bg = "#e7e5dc" if is_light else "#0b0c0d"
             fg = "#0f172a" if is_light else "#f5f7f8"
             muted = "#64748b" if is_light else "#5c656e"
-            border = "rgba(15,23,42,0.12)" if is_light else "rgba(255,255,255,0.08)"
+            icon_fg = "#0f172a" if is_light else "#cbd5e1"
+            accent = "#047857" if is_light else "#10b981"
+            hover_bg = "rgba(15,23,42,0.10)" if is_light else "rgba(255,255,255,0.08)"
+            border = "rgba(15,23,42,0.16)" if is_light else "rgba(255,255,255,0.08)"
             self.scroll.viewport().setStyleSheet(f"background-color: {bg}; border: none;")
             self.scroll_content.setStyleSheet(f"background-color: {bg};")
             self.card.setStyleSheet(f"QFrame#card {{ background: {bg}; border: 1px solid {border}; border-radius: 26px; }}")
@@ -820,7 +838,19 @@ def run_qt():
             self.overall_label.setStyleSheet(f"font-size: 12px; color: {muted};")
             self.arabic.setStyleSheet(f"font-family: 'Aref Ruqaa', 'Amiri', serif; font-size: 36px; color: {fg};")
             self.tafsir_text.setStyleSheet(f"font-size: 13.5px; color: {'#334155' if is_light else '#cbd5e1'};")
-            self.findChild(QFrame, "dock").setStyleSheet(f"QFrame#dock {{ background: {dock_bg}; border: 1px solid {border}; border-radius: 18px; }}")
+            dock = self.findChild(QFrame, "dock")
+            dock.setStyleSheet(
+                f"QFrame#dock {{ background: {dock_bg}; border: 1px solid {border}; border-radius: 18px; }}"
+                f"QFrame#dock QPushButton {{ color: {icon_fg}; background: transparent; border: 1px solid transparent; outline: none; border-radius: 12px; padding: 6px 10px; }}"
+                f"QFrame#dock QPushButton:hover {{ background: {hover_bg}; color: {fg}; }}"
+                f"QFrame#dock QPushButton:focus, QFrame#dock QPushButton:pressed {{ outline: none; border-color: transparent; }}"
+                f"QFrame#dock QPushButton#readBtn {{ background: #0e7a5a; color: #ffffff; font-weight: 500; padding: 8px 18px; }}"
+                f"QFrame#dock QPushButton#readBtn:hover {{ background: #10b981; }}"
+                f"QFrame#dock QPushButton#nextBtn {{ color: {accent}; font-size: 16px; min-width: 36px; }}"
+                f"QFrame#dock QPushButton#reciterBtn {{ background: {'#f8f7f3' if is_light else 'rgba(255,255,255,0.05)'}; border: 1px solid {'rgba(15,23,42,0.18)' if is_light else 'rgba(255,255,255,0.09)'}; color: {fg}; border-radius: 10px; padding: 6px 12px; }}"
+                f"QFrame#dock QPushButton#playBtn {{ background: {'#ffffff' if is_light else 'rgba(255,255,255,0.08)'}; border: 1px solid {'rgba(15,23,42,0.18)' if is_light else 'rgba(255,255,255,0.12)'}; color: {fg}; border-radius: 19px; min-width: 38px; max-width: 38px; min-height: 38px; max-height: 38px; padding: 0; }}"
+                f"QFrame#dock QPushButton#playBtn[playing=\"true\"] {{ background: #10b981; border-color: #10b981; color: #02140d; }}"
+            )
             self.theme_btn.setText("☀" if is_light else "☾")
             self.theme_btn.setStyleSheet(f"font-size: 16px; min-width: 36px; color: {'#b45309' if is_light else '#a8b0b8'};")
 
@@ -971,8 +1001,26 @@ def run_qt():
                 act = menu.addAction(slabel)
                 act.triggered.connect(lambda _c=False, i=sid, l=slabel, u=surl: self.start_radio(i, l, u))
             self.radio_menu = menu
+            self.radio_menu.aboutToShow.connect(self._check_radio_internet)
             self.radio_btn.setMenu(menu)
             self._build_radio_mini_bar()
+
+        def _check_radio_internet(self):
+            def worker():
+                if not has_internet():
+                    self.bridge.radio_offline.emit()
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _show_radio_offline_modal(self):
+            self.radio_menu.close()
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setWindowTitle("إذاعة القرآن الكريم")
+            box.setText("يجب الاتصال بالإنترنت أولاً")
+            box.setInformativeText("إذاعة القرآن الكريم تحتاج اتصالاً بالإنترنت للتشغيل.")
+            box.setStandardButtons(QMessageBox.StandardButton.Ok)
+            box.exec()
 
         def _build_radio_mini_bar(self):
             parent_win = self
@@ -1105,8 +1153,8 @@ def run_qt():
             if not self.radio_mini_positioned:
                 screen = QGuiApplication.primaryScreen().availableGeometry()
                 self.radio_mini.move(
-                    screen.x() + screen.width() - 78,
-                    screen.y() + screen.height() - 96,
+                    screen.x() + screen.width() - 80,
+                    screen.y() + int(screen.height() * 0.65),
                 )
                 self.radio_mini_positioned = True
             self._set_radio_collapsed(self.radio_collapsed)

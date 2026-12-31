@@ -145,13 +145,14 @@ class IconButton(FillButton):
         self.get_accessible().set_name(description)
         self.get_style_context().add_class("icon-action")
 
-    def set_icon(self, icon, color=None):
+    def set_icon(self, icon, color=None, stroke_width=None):
         if color is not None:
             self._color = color
-        body, filled, stroke_width = self.ICONS[icon]
+        body, filled, default_stroke = self.ICONS[icon]
+        sw = default_stroke if stroke_width is None else stroke_width
         child = self.get_child()
         if child:
             self.remove(child)
-        img = make_svg_image(body, color=self._color, size=self._size, stroke_width=stroke_width, filled=filled)
+        img = make_svg_image(body, color=self._color, size=self._size, stroke_width=sw, filled=filled)
         self.add(img)
         img.show()
