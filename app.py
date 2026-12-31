@@ -610,6 +610,17 @@ def run(test_callback=None):
             self.check_update_btn = IconButton("refresh", "تحقق من وجود تحديث", color="#a8b0b8", size=16)
             self.check_update_btn.connect("clicked", self.manual_check_update)
             left_group.pack_start(self.check_update_btn, False, False, 0)
+            self._checking_update = False
+            self.status_popover = Gtk.Popover.new(self.check_update_btn)
+            self.status_popover.set_position(Gtk.PositionType.TOP)
+            self.status_popover.set_modal(False)
+            self.status_popover_label = Gtk.Label(label="")
+            self.status_popover_label.get_style_context().add_class("interval-title")
+            self.status_popover_label.set_margin_top(6)
+            self.status_popover_label.set_margin_bottom(6)
+            self.status_popover_label.set_margin_start(12)
+            self.status_popover_label.set_margin_end(12)
+            self.status_popover.add(self.status_popover_label)
 
             # Right side: Tafsir ("أفهم") + Custom Dark Reciter Dropdown + Play/Pause
             right_group = Gtk.Box(spacing=8)
@@ -790,7 +801,9 @@ def run(test_callback=None):
             self.settings_button.set_popover(self.settings_popover)
 
         def manual_check_update(self, *_):
-            self.check_update_btn.set_sensitive(False)
+            if getattr(self, "_checking_update", False):
+                return
+            self._checking_update = True
             self._start_refresh_spin()
 
             def worker():
@@ -833,21 +846,18 @@ def run(test_callback=None):
 
         def _on_manual_update_result(self, info):
             self._stop_refresh_spin()
-            self.check_update_btn.set_sensitive(True)
+            self._checking_update = False
             if info:
                 self._show_update_banner(info)
             else:
-                self.pending_update = None
-                self.update_button.set_sensitive(False)
-                self.update_button.set_label("أنت على آخر إصدار")
-                self.update_button.show()
-                GLib.timeout_add(2500, self._hide_up_to_date_pill)
+                self.status_popover_label.set_text("أنت على آخر إصدار")
+                self.status_popover_label.show()
+                self.status_popover.popup()
+                GLib.timeout_add(2400, self._hide_up_to_date_pill)
             return False
 
         def _hide_up_to_date_pill(self):
-            if not self.pending_update:
-                self.update_button.hide()
-                self.update_button.set_sensitive(True)
+            self.status_popover.popdown()
             return False
 
         def save_interval(self, *_):

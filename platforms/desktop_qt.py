@@ -592,7 +592,10 @@ def run_qt():
             self.settings_btn.setMenu(menu)
 
         def manual_check_update(self):
-            self.check_update_btn.setEnabled(False)
+            if getattr(self, "_checking_update", False):
+                return
+            self._checking_update = True
+            self.check_update_btn.setStyleSheet("font-size: 16px; min-width: 36px; color: #10b981;")
             self._spin_step = 0
             frames = ["◐", "◓", "◑", "◒"]
             if not hasattr(self, "_spin_timer"):
@@ -616,22 +619,25 @@ def run_qt():
             if hasattr(self, "_spin_timer"):
                 self._spin_timer.stop()
             self.check_update_btn.setText("↻")
-            self.check_update_btn.setEnabled(True)
+            self.check_update_btn.setStyleSheet("")
+            self._checking_update = False
             if info:
                 self._show_update_banner(info)
             else:
-                self.pending_update = None
-                self.update_btn.setEnabled(False)
-                self.update_btn.setText("أنت على آخر إصدار")
-                self.update_btn.show()
-                self.center()
-                QTimer.singleShot(2500, self._hide_up_to_date_pill)
-
-        def _hide_up_to_date_pill(self):
-            if not self.pending_update:
-                self.update_btn.hide()
-                self.update_btn.setEnabled(True)
-                self.center()
+                if not hasattr(self, "_status_popup"):
+                    self._status_popup = QMenu(self.check_update_btn)
+                    self._status_popup.setStyleSheet(
+                        "QMenu { background: #0d0f11; color: #f5f7f8; border: 1px solid rgba(255,255,255,0.14); "
+                        "border-radius: 10px; padding: 6px 14px; font-family: 'Alexandria', sans-serif; font-size: 12px; }"
+                    )
+                self._status_popup.clear()
+                self._status_popup.addAction("أنت على آخر إصدار")
+                pos = self.check_update_btn.mapToGlobal(self.check_update_btn.rect().topLeft())
+                self._status_popup.popup(pos - self._status_popup.sizeHint().transposed() if False else pos)
+                self._status_popup.adjustSize()
+                pos.setY(pos.y() - self._status_popup.height() - 6)
+                self._status_popup.move(pos)
+                QTimer.singleShot(2400, self._status_popup.close)
 
         def save_interval(self):
             try:
