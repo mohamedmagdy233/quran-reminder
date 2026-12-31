@@ -234,19 +234,53 @@ def control(mode):
         subprocess.run(["systemctl", "--user", "kill", "--signal=SIGUSR1", "--kill-whom=main", SERVICE], check=True)
 
 
+def _terminate_other_instances():
+    """Stop any stray/legacy quran-reminder app.py processes other than this PID."""
+    my_pid = os.getpid()
+    proc_root = Path("/proc")
+    if not proc_root.exists():
+        return
+    for proc in proc_root.iterdir():
+        if not proc.name.isdigit():
+            continue
+        pid = int(proc.name)
+        if pid == my_pid:
+            continue
+        try:
+            cmdline = (proc / "cmdline").read_bytes().decode("utf-8", errors="ignore").replace("\x00", " ")
+            if "quran-reminder/app.py" in cmdline and "python" in cmdline:
+                os.kill(pid, signal.SIGTERM)
+        except (OSError, ValueError):
+            continue
+
+
 def run(test_callback=None):
     lock_fd = None
     if test_callback is None:
         STATE.parent.mkdir(parents=True, exist_ok=True)
         lock_path = STATE.with_name("quran-reminder.lock")
-        lock_fd = open(lock_path, "w")
-        try:
-            fcntl.flock(lock_fd.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            lock_fd.write(str(os.getpid()))
-            lock_fd.flush()
-        except BlockingIOError:
+        replacing = "--replace" in sys.argv
+        lock_fd = open(lock_path, "a+")
+        locked = False
+        attempts = 30 if replacing else 1
+        for _ in range(attempts):
+            try:
+                fcntl.flock(lock_fd.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                locked = True
+                break
+            except BlockingIOError:
+                if not replacing:
+                    break
+                time.sleep(0.1)
+        if not locked:
             lock_fd.close()
             return
+        lock_fd.seek(0)
+        lock_fd.truncate()
+        lock_fd.write(str(os.getpid()))
+        lock_fd.flush()
+        # Clean up any leftover older instances that didn't use flock
+        _terminate_other_instances()
 
     import gi
     gi.require_version("Gtk", "3.0")

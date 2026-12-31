@@ -143,7 +143,7 @@ def download_and_install(update_info, on_error=None):
             res = subprocess.run(["pkexec", "dpkg", "-i", str(target)], check=False)
             if res.returncode == 0:
                 subprocess.Popen(
-                    ["/usr/bin/quran-reminder", "--run"],
+                    ["/usr/bin/quran-reminder", "--run", "--replace"],
                     start_new_session=True,
                     close_fds=True,
                 )
