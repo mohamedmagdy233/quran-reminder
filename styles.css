@@ -453,18 +453,20 @@
   }
   .app-settings-menu.open { display: flex; }
   .app-settings-menu strong { font-size: 12px; color: #f5f7f8; font-weight: 500; }
-  .app-settings-row { display: flex; gap: 6px; direction: ltr; }
+  .app-settings-row { display: flex; align-items: center; gap: 5px; direction: rtl; flex-wrap: nowrap; }
   .app-settings-row input {
-    width: 90px;
+    width: 48px;
     background: #050607;
     color: #f5f7f8;
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 9px;
-    padding: 6px 9px;
+    padding: 6px 6px;
     font-family: 'Alexandria', sans-serif;
-    font-size: 12.5px;
+    font-size: 12px;
+    text-align: center;
     outline: none;
   }
+  .app-settings-row span { font-size: 11px; color: #7c8791; }
   .app-settings-row input:focus { border-color: #10b981; }
   .app-settings-row button {
     flex: 1;

@@ -349,6 +349,13 @@ def run_qt():
             self.theme_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             self.theme_btn.clicked.connect(self.toggle_theme)
             dock_layout.addWidget(self.theme_btn)
+
+            self.check_update_btn = QPushButton("↻")
+            self.check_update_btn.setObjectName("iconBtn")
+            self.check_update_btn.setToolTip("تحقق من وجود تحديث")
+            self.check_update_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self.check_update_btn.clicked.connect(self.manual_check_update)
+            dock_layout.addWidget(self.check_update_btn)
             dock_layout.addStretch(1)
 
             self.tafsir_btn = QPushButton("أفهم")
@@ -530,20 +537,34 @@ def run_qt():
             layout.setContentsMargins(10, 10, 10, 10)
             layout.setSpacing(8)
 
-            title = QLabel("الآية تظهر كل كام دقيقة؟")
+            title = QLabel("الآية تظهر كل قد إيه؟")
             title.setStyleSheet("font-size: 12px; color: #f5f7f8; font-weight: 500;")
             layout.addWidget(title)
 
+            total_min = int(round(load_config()["interval_seconds"] / 60))
+            cur_h, cur_m = divmod(total_min, 60)
+
             row = QHBoxLayout()
-            self.interval_input = QLineEdit()
-            cur_min = round(load_config()["interval_seconds"] / 60, 1)
-            self.interval_input.setText(str(int(cur_min) if cur_min == int(cur_min) else cur_min))
-            self.interval_input.setStyleSheet(
+            row.setSpacing(6)
+            field_style = (
                 "background: #050607; color: #f5f7f8; border: 1px solid rgba(255,255,255,0.16); "
-                "border-radius: 8px; padding: 5px 8px; font-family: 'Alexandria', sans-serif;"
+                "border-radius: 8px; padding: 5px 6px; font-family: 'Alexandria', sans-serif;"
             )
-            self.interval_input.setFixedWidth(85)
-            self.interval_input.returnPressed.connect(self.save_interval)
+            lbl_style = "font-size: 11px; color: #7c8791;"
+
+            self.hours_input = QLineEdit(str(cur_h))
+            self.hours_input.setStyleSheet(field_style)
+            self.hours_input.setFixedWidth(44)
+            self.hours_input.returnPressed.connect(self.save_interval)
+            h_lbl = QLabel("ساعة")
+            h_lbl.setStyleSheet(lbl_style)
+
+            self.minutes_input = QLineEdit(str(cur_m))
+            self.minutes_input.setStyleSheet(field_style)
+            self.minutes_input.setFixedWidth(44)
+            self.minutes_input.returnPressed.connect(self.save_interval)
+            m_lbl = QLabel("دقيقة")
+            m_lbl.setStyleSheet(lbl_style)
 
             save_btn = QPushButton("حفظ")
             save_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
@@ -552,26 +573,16 @@ def run_qt():
             )
             save_btn.clicked.connect(self.save_interval)
 
-            row.addWidget(self.interval_input)
             row.addWidget(save_btn)
+            row.addWidget(m_lbl)
+            row.addWidget(self.minutes_input)
+            row.addWidget(h_lbl)
+            row.addWidget(self.hours_input)
             layout.addLayout(row)
 
-            self.interval_hint = QLabel("مثال: 30 = نص ساعة · 75 = ساعة وربع")
+            self.interval_hint = QLabel("")
             self.interval_hint.setStyleSheet("font-size: 11px; color: #7c8791;")
             layout.addWidget(self.interval_hint)
-
-            self.check_update_btn = QPushButton("تحقق من وجود تحديث")
-            self.check_update_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-            self.check_update_btn.setStyleSheet(
-                "background: #0e7a5a; color: #fff; border-radius: 8px; padding: 6px 12px; font-size: 12px;"
-            )
-            self.check_update_btn.clicked.connect(self.manual_check_update)
-            layout.addWidget(self.check_update_btn)
-
-            self.check_update_status = QLabel("")
-            self.check_update_status.setStyleSheet("font-size: 11px; color: #7c8791;")
-            self.check_update_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            layout.addWidget(self.check_update_status)
 
             action = QWidgetAction(menu)
             action.setDefaultWidget(container)
@@ -581,7 +592,7 @@ def run_qt():
 
         def manual_check_update(self):
             self.check_update_btn.setEnabled(False)
-            self.check_update_status.setText("جاري البحث عن تحديث...")
+            self.check_update_btn.setText("…")
 
             def worker():
                 info = check_for_update(ROOT)
@@ -592,28 +603,29 @@ def run_qt():
         def _on_manual_update_result(self, info):
             self.check_update_btn.setEnabled(True)
             if info:
-                self.check_update_status.setText(f"يتوفر تحديث ({info['tag']})!")
-                self.settings_menu.close()
+                self.check_update_btn.setText("↻")
                 self._show_update_banner(info)
             else:
-                self.check_update_status.setText("أنت على أحدث إصدار ✓")
+                self.check_update_btn.setText("✓")
+                self.check_update_btn.setToolTip("أنت على أحدث إصدار ✓")
+                QTimer.singleShot(2000, lambda: (self.check_update_btn.setText("↻"), self.check_update_btn.setToolTip("تحقق من وجود تحديث")))
 
         def save_interval(self):
-            raw = self.interval_input.text().strip().replace(",", ".")
             try:
-                minutes = float(raw)
-                if minutes <= 0:
+                hours = float((self.hours_input.text().strip() or "0").replace(",", "."))
+                minutes = float((self.minutes_input.text().strip() or "0").replace(",", "."))
+                if hours < 0 or minutes < 0 or (hours == 0 and minutes == 0):
                     raise ValueError("must be positive")
             except ValueError:
-                self.interval_hint.setText("اكتب رقم صحيح أكبر من صفر")
+                self.interval_hint.setText("اكتب وقت أكبر من صفر")
                 return
-            seconds = max(10, int(round(minutes * 60)))
+            seconds = max(10, int(round(hours * 3600 + minutes * 60)))
             cfg = load_config()
             cfg["interval_seconds"] = seconds
             self.config = cfg
             write_json(CONFIG, cfg)
             self.schedule(seconds)
-            self.interval_hint.setText(f"تم الحفظ: كل {int(minutes) if minutes == int(minutes) else minutes} دقيقة")
+            self.interval_hint.setText("")
             self.settings_menu.close()
 
         def _apply_theme(self):

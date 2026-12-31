@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
-<link rel="stylesheet" href="styles.css?v=20261231-3">
+<link rel="stylesheet" href="styles.css?v=20261231-4">
 </head>
 <body>
 
@@ -110,16 +110,21 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
             </button>
             <div class="app-settings-menu" id="demo-settings-menu">
-              <strong>الآية تظهر كل كام دقيقة؟</strong>
+              <strong>الآية تظهر كل قد إيه؟</strong>
               <div class="app-settings-row">
-                <input id="demo-interval-input" type="number" min="1" step="any" value="48" aria-label="المدة بالدقائق">
+                <input id="demo-hours-input" type="number" min="0" step="1" value="0" aria-label="ساعة">
+                <span>ساعة</span>
+                <input id="demo-minutes-input" type="number" min="0" step="1" value="48" aria-label="دقيقة">
+                <span>دقيقة</span>
                 <button id="demo-interval-save" type="button">حفظ</button>
               </div>
-              <small>مثال: 30 = نص ساعة · 75 = ساعة وربع</small>
             </div>
           </div>
           <button class="app-icon-btn" id="demo-theme-btn" type="button" title="تبديل الوضع الفاتح / الداكن">
             <svg id="demo-theme-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button class="app-icon-btn" id="demo-refresh-btn" type="button" title="تحقق من وجود تحديث">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
           </button>
         </div>
 
@@ -483,7 +488,8 @@
 
   const settingsBtn = document.getElementById('demo-settings-btn');
   const settingsMenu = document.getElementById('demo-settings-menu');
-  const intervalInput = document.getElementById('demo-interval-input');
+  const hoursInput = document.getElementById('demo-hours-input');
+  const minutesInput = document.getElementById('demo-minutes-input');
   let demoIntervalMinutes = 48;
 
   settingsBtn.addEventListener('click', (e) => {
@@ -493,14 +499,20 @@
   });
   settingsMenu.addEventListener('click', (e) => e.stopPropagation());
   document.getElementById('demo-interval-save').addEventListener('click', () => {
-    const val = parseFloat(intervalInput.value);
-    if (!Number.isFinite(val) || val <= 0) {
-      showToast('اكتب رقم صحيح أكبر من صفر');
+    const h = parseFloat(hoursInput.value || '0');
+    const m = parseFloat(minutesInput.value || '0');
+    if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || m < 0 || (h === 0 && m === 0)) {
+      showToast('اكتب وقت أكبر من صفر');
       return;
     }
-    demoIntervalMinutes = val;
+    demoIntervalMinutes = Math.round(h * 60 + m);
     settingsMenu.classList.remove('open');
-    showToast(`تم الحفظ: تظهر الآية كل ${val} دقيقة (تجربة)`);
+    const label = h > 0 ? `${h} ساعة${m > 0 ? ' و ' + m + ' دقيقة' : ''}` : `${m} دقيقة`;
+    showToast(`تم الحفظ: تظهر الآية كل ${label} (تجربة)`);
+  });
+
+  document.getElementById('demo-refresh-btn').addEventListener('click', () => {
+    showToast('أنت على أحدث إصدار ✓');
   });
 
   document.addEventListener('click', () => {

@@ -607,6 +607,10 @@ def run(test_callback=None):
             self.theme_button.connect("clicked", self.toggle_theme)
             left_group.pack_start(self.theme_button, False, False, 0)
 
+            self.check_update_btn = IconButton("refresh", "تحقق من وجود تحديث", color="#a8b0b8", size=16)
+            self.check_update_btn.connect("clicked", self.manual_check_update)
+            left_group.pack_start(self.check_update_btn, False, False, 0)
+
             # Right side: Tafsir ("أفهم") + Custom Dark Reciter Dropdown + Play/Pause
             right_group = Gtk.Box(spacing=8)
             self.tafsir_button = IconButton("book", "أفهم — عرض التفسير الميسّر", color="#a8b0b8", size=17)
@@ -732,46 +736,51 @@ def run(test_callback=None):
             box.set_margin_start(12)
             box.set_margin_end(12)
 
-            title = Gtk.Label(label="الآية تظهر كل كام دقيقة؟")
+            title = Gtk.Label(label="الآية تظهر كل قد إيه؟")
             title.get_style_context().add_class("interval-title")
             box.pack_start(title, False, False, 0)
 
+            total_min = int(round(load_config()["interval_seconds"] / 60))
+            cur_h, cur_m = divmod(total_min, 60)
+
             row = Gtk.Box(spacing=8)
-            row.set_direction(Gtk.TextDirection.LTR)
-            self.interval_entry = Gtk.Entry()
-            self.interval_entry.get_style_context().add_class("interval-entry")
-            self.interval_entry.set_width_chars(8)
-            current_min = round(load_config()["interval_seconds"] / 60, 1)
-            self.interval_entry.set_text(str(int(current_min) if current_min == int(current_min) else current_min))
-            self.interval_entry.connect("activate", self.save_interval)
+            row.set_direction(Gtk.TextDirection.RTL)
+
+            h_box = Gtk.Box(spacing=4)
+            h_lbl = Gtk.Label(label="ساعة")
+            h_lbl.get_style_context().add_class("interval-hint")
+            self.hours_entry = Gtk.Entry()
+            self.hours_entry.get_style_context().add_class("interval-entry")
+            self.hours_entry.set_width_chars(3)
+            self.hours_entry.set_text(str(cur_h))
+            self.hours_entry.connect("activate", self.save_interval)
+            h_box.pack_start(self.hours_entry, False, False, 0)
+            h_box.pack_start(h_lbl, False, False, 0)
+
+            m_box = Gtk.Box(spacing=4)
+            m_lbl = Gtk.Label(label="دقيقة")
+            m_lbl.get_style_context().add_class("interval-hint")
+            self.minutes_entry = Gtk.Entry()
+            self.minutes_entry.get_style_context().add_class("interval-entry")
+            self.minutes_entry.set_width_chars(3)
+            self.minutes_entry.set_text(str(cur_m))
+            self.minutes_entry.connect("activate", self.save_interval)
+            m_box.pack_start(self.minutes_entry, False, False, 0)
+            m_box.pack_start(m_lbl, False, False, 0)
 
             save_btn = Gtk.Button(label="حفظ")
             save_btn.get_style_context().add_class("save-interval-btn")
             self._enable_pointer_cursor(save_btn)
             save_btn.connect("clicked", self.save_interval)
 
-            row.pack_start(self.interval_entry, True, True, 0)
+            row.pack_start(h_box, False, False, 0)
+            row.pack_start(m_box, False, False, 0)
             row.pack_start(save_btn, False, False, 0)
             box.pack_start(row, False, False, 0)
 
-            self.interval_hint = Gtk.Label(label="مثال: 30 = نص ساعة · 75 = ساعة وربع")
+            self.interval_hint = Gtk.Label(label="")
             self.interval_hint.get_style_context().add_class("interval-hint")
             box.pack_start(self.interval_hint, False, False, 0)
-
-            sep = Gtk.Box()
-            sep.set_size_request(-1, 1)
-            sep.get_style_context().add_class("dock-sep")
-            box.pack_start(sep, False, False, 2)
-
-            self.check_update_btn = Gtk.Button(label="تحقق من وجود تحديث")
-            self.check_update_btn.get_style_context().add_class("save-interval-btn")
-            self._enable_pointer_cursor(self.check_update_btn)
-            self.check_update_btn.connect("clicked", self.manual_check_update)
-            box.pack_start(self.check_update_btn, False, False, 0)
-
-            self.check_update_status = Gtk.Label(label="")
-            self.check_update_status.get_style_context().add_class("interval-hint")
-            box.pack_start(self.check_update_status, False, False, 0)
 
             box.show_all()
             self.settings_popover.add(box)
@@ -781,7 +790,7 @@ def run(test_callback=None):
 
         def manual_check_update(self, *_):
             self.check_update_btn.set_sensitive(False)
-            self.check_update_status.set_text("جاري البحث عن تحديث...")
+            self.check_update_btn.set_icon("refresh", color="#10b981")
 
             def worker():
                 info = check_for_update(Path(__file__).resolve().parent)
@@ -792,29 +801,30 @@ def run(test_callback=None):
         def _on_manual_update_result(self, info):
             self.check_update_btn.set_sensitive(True)
             if info:
-                self.check_update_status.set_text(f"يتوفر تحديث ({info['tag']})!")
-                self.settings_popover.popdown()
+                self.check_update_btn.set_icon("refresh", color="#3DFF8B")
                 self._show_update_banner(info)
             else:
-                self.check_update_status.set_text("أنت على أحدث إصدار ✓")
+                self.check_update_btn.set_icon("check", color="#10b981")
+                self.check_update_btn.set_tooltip_text("أنت على أحدث إصدار ✓")
+                GLib.timeout_add(2000, lambda: (self.check_update_btn.set_icon("refresh", color="#a8b0b8"), self.check_update_btn.set_tooltip_text("تحقق من وجود تحديث")) and False)
             return False
 
         def save_interval(self, *_):
-            raw = self.interval_entry.get_text().strip().replace(",", ".")
             try:
-                minutes = float(raw)
-                if minutes <= 0:
+                hours = float((self.hours_entry.get_text().strip() or "0").replace(",", "."))
+                minutes = float((self.minutes_entry.get_text().strip() or "0").replace(",", "."))
+                if hours < 0 or minutes < 0 or (hours == 0 and minutes == 0):
                     raise ValueError("must be positive")
             except ValueError:
-                self.interval_hint.set_text("اكتب رقم صحيح أكبر من صفر")
+                self.interval_hint.set_text("اكتب وقت أكبر من صفر")
                 return
-            seconds = max(10, int(round(minutes * 60)))
+            seconds = max(10, int(round(hours * 3600 + minutes * 60)))
             cfg = load_config()
             cfg["interval_seconds"] = seconds
             self.config = cfg
             write_json(CONFIG, cfg)
             self.schedule(seconds)
-            self.interval_hint.set_text(f"تم الحفظ: كل {int(minutes) if minutes == int(minutes) else minutes} دقيقة")
+            self.interval_hint.set_text("")
             self.settings_popover.popdown()
 
         def _apply_theme(self):
