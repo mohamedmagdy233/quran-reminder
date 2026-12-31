@@ -21,6 +21,7 @@ AUDIO_CACHE = HOME / ".cache/jisr-quran/audio"
 SERVICE = "jisr-quran.service"
 
 RECITERS = [
+    # Famous / Primary reciters (top)
     ("ar.minshawi", "المنشاوي"),
     ("ar.husary", "الحصري"),
     ("ar.mahmoudalialbanna", "محمود البنا"),
@@ -30,6 +31,17 @@ RECITERS = [
     ("ar.abdulbasitmurattal", "عبد الباسط"),
     ("ar.mahermuaiqly", "ماهر المعيقلي"),
     ("ar.shaatree", "الشاطري"),
+    # Additional reciters (bottom)
+    ("ar.muhammadjibreel", "محمد جبريل"),
+    ("ar.yasser_ad-dussary", "ياسر الدوسري"),
+    ("ar.abdurrahmaansudais", "السديس"),
+    ("ar.saoodshuraym", "الشريم"),
+    ("ar.saadalghamdi", "سعد الغامدي"),
+    ("ar.ahmedajamy", "أحمد العجمي"),
+    ("ar.hudhaify", "الحذيفي"),
+    ("ar.muhammadayyoub", "محمد أيوب"),
+    ("ar.faresabbad", "فارس عباد"),
+    ("ar.hanirifai", "هاني الرفاعي"),
 ]
 
 RECITER_BITRATES = {
@@ -40,6 +52,16 @@ EVERYAYAH_RECITERS = {
     "ar.mahmoudalialbanna": "mahmoud_ali_al_banna_32kbps",
     "ar.nasseralqatami": "Nasser_Alqatami_128kbps",
     "ar.alijaber": "Ali_Jaber_64kbps",
+    "ar.muhammadjibreel": "Muhammad_Jibreel_128kbps",
+    "ar.yasser_ad-dussary": "Yasser_Ad-Dussary_128kbps",
+    "ar.abdurrahmaansudais": "Abdurrahmaan_As-Sudais_192kbps",
+    "ar.saoodshuraym": "Saood_ash-Shuraym_128kbps",
+    "ar.saadalghamdi": "Ghamadi_40kbps",
+    "ar.ahmedajamy": "ahmed_ibn_ali_al_ajamy_128kbps",
+    "ar.hudhaify": "Hudhaify_128kbps",
+    "ar.muhammadayyoub": "Muhammad_Ayyoub_128kbps",
+    "ar.faresabbad": "Fares_Abbad_64kbps",
+    "ar.hanirifai": "Hani_Rifai_192kbps",
 }
 
 
@@ -664,7 +686,13 @@ def run(test_callback=None):
                 pop_box.pack_start(item_btn, False, False, 0)
                 self.reciter_item_buttons[code] = item_btn
             pop_box.show_all()
-            self.reciter_popover.add(pop_box)
+            pop_scroll = Gtk.ScrolledWindow()
+            pop_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            pop_scroll.set_propagate_natural_height(True)
+            pop_scroll.set_max_content_height(280)
+            pop_scroll.add(pop_box)
+            pop_scroll.show_all()
+            self.reciter_popover.add(pop_scroll)
             self.reciter_button.set_popover(self.reciter_popover)
 
             self.play_button = IconButton("play", "استماع للآية (يُحفظ أوفلاين)", color="#f5f7f8", size=15)

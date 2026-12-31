@@ -22,6 +22,7 @@ STATE = HOME / ".local" / "state" / "jisr-quran" / "state.json"
 AUDIO_CACHE = HOME / ".cache" / "jisr-quran" / "audio"
 
 RECITERS = [
+    # Famous / Primary reciters (top)
     ("ar.minshawi", "المنشاوي"),
     ("ar.husary", "الحصري"),
     ("ar.mahmoudalialbanna", "محمود البنا"),
@@ -31,6 +32,17 @@ RECITERS = [
     ("ar.abdulbasitmurattal", "عبد الباسط"),
     ("ar.mahermuaiqly", "ماهر المعيقلي"),
     ("ar.shaatree", "الشاطري"),
+    # Additional reciters (bottom)
+    ("ar.muhammadjibreel", "محمد جبريل"),
+    ("ar.yasser_ad-dussary", "ياسر الدوسري"),
+    ("ar.abdurrahmaansudais", "السديس"),
+    ("ar.saoodshuraym", "الشريم"),
+    ("ar.saadalghamdi", "سعد الغامدي"),
+    ("ar.ahmedajamy", "أحمد العجمي"),
+    ("ar.hudhaify", "الحذيفي"),
+    ("ar.muhammadayyoub", "محمد أيوب"),
+    ("ar.faresabbad", "فارس عباد"),
+    ("ar.hanirifai", "هاني الرفاعي"),
 ]
 
 RECITER_BITRATES = {
@@ -41,6 +53,16 @@ EVERYAYAH_RECITERS = {
     "ar.mahmoudalialbanna": "mahmoud_ali_al_banna_32kbps",
     "ar.nasseralqatami": "Nasser_Alqatami_128kbps",
     "ar.alijaber": "Ali_Jaber_64kbps",
+    "ar.muhammadjibreel": "Muhammad_Jibreel_128kbps",
+    "ar.yasser_ad-dussary": "Yasser_Ad-Dussary_128kbps",
+    "ar.abdurrahmaansudais": "Abdurrahmaan_As-Sudais_192kbps",
+    "ar.saoodshuraym": "Saood_ash-Shuraym_128kbps",
+    "ar.saadalghamdi": "Ghamadi_40kbps",
+    "ar.ahmedajamy": "ahmed_ibn_ali_al_ajamy_128kbps",
+    "ar.hudhaify": "Hudhaify_128kbps",
+    "ar.muhammadayyoub": "Muhammad_Ayyoub_128kbps",
+    "ar.faresabbad": "Fares_Abbad_64kbps",
+    "ar.hanirifai": "Hani_Rifai_192kbps",
 }
 
 
