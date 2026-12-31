@@ -920,7 +920,6 @@ def run(test_callback=None):
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.shutdown)
             self._apply_theme()
             self.show()
-            self.schedule()
             GLib.timeout_add_seconds(3, self._start_update_check)
             GLib.timeout_add_seconds(1800, self._periodic_update_check)
 
@@ -1116,7 +1115,8 @@ def run(test_callback=None):
             cfg["interval_seconds"] = seconds
             self.config = cfg
             write_json(CONFIG, cfg)
-            self.schedule(seconds)
+            if not self.visible:
+                self.schedule(seconds)
             self.interval_hint.set_text("")
             self.settings_popover.popdown()
 
@@ -1673,7 +1673,7 @@ def run(test_callback=None):
             self.tafsir_button.get_style_context().remove_class("icon-active")
             self.tafsir_button.set_icon("book", color="#a8b0b8")
             self._render_current_verse()
-            self.schedule(load_config()["interval_seconds"])
+            self.cancel_timer()
 
         def snooze(self, *_):
             self.stop_audio()
@@ -1713,6 +1713,10 @@ def run(test_callback=None):
             if self.pending:
                 GLib.source_remove(self.pending)
                 self.pending = None
+            self.cancel_timer()
+            if self.visible:
+                self.window.present()
+                return False
             self.progress.on_reminder(visible=self.visible)
             self._render_current_verse()
             self.tafsir_open = False
@@ -1747,9 +1751,13 @@ def run(test_callback=None):
                     self._position_mini_bar()
             return False
 
-        def schedule(self, delay_seconds=None):
+        def cancel_timer(self):
             if self.timer:
                 GLib.source_remove(self.timer)
+                self.timer = None
+
+        def schedule(self, delay_seconds=None):
+            self.cancel_timer()
             interval = int(delay_seconds) if delay_seconds is not None else load_config()["interval_seconds"]
             self.next_due = time.time() + interval
             self.timer = GLib.timeout_add(interval * 1000, self.on_timer)
@@ -1757,10 +1765,10 @@ def run(test_callback=None):
 
         def on_timer(self):
             self.timer = None
-            if not self.visible:
-                self._apply_theme()
+            if self.visible:
+                return False
+            self._apply_theme()
             self.show()
-            self.schedule()
             return False
 
         def shutdown(self):

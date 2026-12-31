@@ -790,7 +790,8 @@ def run_qt():
             cfg["interval_seconds"] = seconds
             self.config = cfg
             write_json(CONFIG, cfg)
-            self.schedule(seconds)
+            if not self.isVisible():
+                self.schedule(seconds)
             self.interval_hint.setText("")
             self.settings_menu.close()
 
@@ -866,6 +867,10 @@ def run_qt():
             self.timer.start(interval * 1000)
 
         def show_reminder(self):
+            self.timer.stop()
+            if self.isVisible():
+                self.raise_()
+                return
             self.progress.on_reminder(visible=self.isVisible())
             self.tafsir_open = False
             self.tafsir_frame.hide()
@@ -897,7 +902,7 @@ def run_qt():
             self.tafsir_btn.setProperty("active", False)
             self.tafsir_btn.style().polish(self.tafsir_btn)
             self.refresh()
-            self.schedule(load_config()["interval_seconds"])
+            self.timer.stop()
 
         def snooze(self):
             self.stop_audio()
