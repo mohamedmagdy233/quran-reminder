@@ -230,7 +230,7 @@ def run(test_callback=None):
             border-radius: 26px;
             padding: 26px 38px 20px 38px;
         }
-        label { color: #f5f7f8; font-family: 'Alexandria', 'Noto Sans Arabic'; }
+        label { color: #f5f7f8; font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif; }
         .surah-name { font-size: 14px; font-weight: 600; color: #f5f7f8; }
         .surah-pos { font-size: 12px; font-weight: 400; color: #5c656e; }
         .stat-streak { font-size: 12px; font-weight: 500; color: #d4af37; }
@@ -246,7 +246,7 @@ def run(test_callback=None):
         }
         button.update-btn label {
             color: #3DFF8B;
-            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif;
             font-size: 12.5px;
             font-weight: 600;
         }
@@ -265,7 +265,7 @@ def run(test_callback=None):
             padding: 5px 16px;
         }
         .verse {
-            font-family: 'Aref Ruqaa', 'Noto Naskh Arabic';
+            font-family: 'Aref Ruqaa', 'Noto Naskh Arabic', serif;
             font-size: 36px;
             color: #ffffff;
         }
@@ -290,7 +290,7 @@ def run(test_callback=None):
             border: 1px solid transparent;
             border-radius: 12px;
             padding: 8px 10px;
-            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif;
             font-size: 12.5px;
             box-shadow: none;
             text-shadow: none;
@@ -338,7 +338,7 @@ def run(test_callback=None):
         }
         button.reciter-trigger label {
             color: #e5e7eb;
-            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif;
             font-size: 12.5px;
             font-weight: 400;
         }
@@ -360,7 +360,7 @@ def run(test_callback=None):
         }
         button.reciter-item label {
             color: #cbd5e1;
-            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif;
             font-size: 12.5px;
         }
         button.reciter-item:hover {
@@ -382,7 +382,7 @@ def run(test_callback=None):
         }
         button.radio-stop-btn label {
             color: #fca5a5;
-            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif;
             font-size: 12.5px;
             font-weight: 600;
         }
@@ -417,7 +417,7 @@ def run(test_callback=None):
         }
         #radio-mini label {
             color: #e5e7eb;
-            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif;
             font-size: 11.5px;
             font-weight: 500;
         }
@@ -451,7 +451,7 @@ def run(test_callback=None):
             border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 10px;
             padding: 6px 10px;
-            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif;
             font-size: 13px;
             min-width: 90px;
         }
@@ -465,7 +465,7 @@ def run(test_callback=None):
         }
         button.save-interval-btn label {
             color: #ffffff;
-            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif;
             font-size: 12.5px;
             font-weight: 500;
         }
@@ -480,7 +480,7 @@ def run(test_callback=None):
             font-weight: 500;
             min-height: 36px;
         }
-        button.read-btn label { color: #ffffff; font-family: 'Alexandria', 'Noto Sans Arabic'; font-size: 12.5px; font-weight: 500; }
+        button.read-btn label { color: #ffffff; font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif; font-size: 12.5px; font-weight: 500; }
         button.read-btn:hover { background-color: #10b981; }
         button.read-btn:active { background-color: #0b6349; }
         combobox button.combo {
@@ -489,13 +489,13 @@ def run(test_callback=None):
             border-radius: 10px;
             color: #a8b0b8;
             padding: 6px 10px;
-            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif;
             font-size: 12.5px;
         }
         combobox button.combo:hover { background: rgba(255, 255, 255, 0.06); color: #ffffff; }
-        combobox cellview { color: #e5e7eb; font-family: 'Alexandria', 'Noto Sans Arabic'; font-size: 12.5px; }
+        combobox cellview { color: #e5e7eb; font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif; font-size: 12.5px; }
         menu { background: #0d0f11; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; padding: 4px; }
-        menuitem { color: #e5e7eb; font-family: 'Alexandria', 'Noto Sans Arabic'; font-size: 12.5px; padding: 6px 12px; border-radius: 8px; }
+        menuitem { color: #e5e7eb; font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif; font-size: 12.5px; padding: 6px 12px; border-radius: 8px; }
         menuitem:hover { background: rgba(16, 185, 129, 0.16); color: #10b981; }
         progressbar trough { background-color: rgba(255, 255, 255, 0.05); border: none; min-height: 3px; border-radius: 3px; }
         progressbar progress { background-color: #10b981; border: none; min-height: 3px; border-radius: 3px; }
