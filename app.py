@@ -372,6 +372,56 @@ def run(test_callback=None):
             background-image: none;
             background-color: rgba(16, 185, 129, 0.16);
         }
+        button.radio-stop-btn {
+            background-image: none;
+            background-color: rgba(239, 68, 68, 0.16);
+            border: 1px solid rgba(239, 68, 68, 0.42);
+            border-radius: 10px;
+            padding: 7px 14px;
+            min-width: 170px;
+        }
+        button.radio-stop-btn label {
+            color: #fca5a5;
+            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-size: 12.5px;
+            font-weight: 600;
+        }
+        button.radio-stop-btn:hover {
+            background-image: none;
+            background-color: rgba(239, 68, 68, 0.28);
+        }
+        #radio-mini {
+            background: #0b0c0d;
+            border: 1px solid rgba(16, 185, 129, 0.40);
+            border-radius: 999px;
+            padding: 6px 12px;
+        }
+        #radio-mini label {
+            color: #e5e7eb;
+            font-family: 'Alexandria', 'Noto Sans Arabic';
+            font-size: 12px;
+            font-weight: 500;
+        }
+        button.mini-btn {
+            background-image: none;
+            background-color: rgba(255, 255, 255, 0.08);
+            border: none;
+            border-radius: 999px;
+            padding: 4px 10px;
+            min-height: 26px;
+        }
+        button.mini-btn label { color: #f5f7f8; font-size: 11.5px; }
+        button.mini-btn:hover { background-color: rgba(16, 185, 129, 0.25); }
+        button.mini-stop {
+            background-image: none;
+            background-color: rgba(239, 68, 68, 0.22);
+            border: none;
+            border-radius: 999px;
+            padding: 4px 10px;
+            min-height: 26px;
+        }
+        button.mini-stop label { color: #fca5a5; font-size: 11.5px; font-weight: 600; }
+        button.mini-stop:hover { background-color: rgba(239, 68, 68, 0.36); }
         button.reciter-item.selected label { color: #10b981; font-weight: 600; }
         entry.interval-entry {
             background-image: none;
@@ -988,12 +1038,11 @@ def run(test_callback=None):
             note.get_style_context().add_class("interval-hint")
             box.pack_start(note, False, False, 2)
 
-            self.radio_stop_btn = Gtk.Button(label="إيقاف الإذاعة")
-            self.radio_stop_btn.get_style_context().add_class("reciter-item")
+            self.radio_stop_btn = Gtk.Button(label="■ إيقاف الإذاعة")
+            self.radio_stop_btn.get_style_context().add_class("radio-stop-btn")
             self._enable_pointer_cursor(self.radio_stop_btn)
             self.radio_stop_btn.connect("clicked", lambda *_: self.stop_radio())
-            self.radio_stop_btn.set_no_show_all(True)
-            box.pack_start(self.radio_stop_btn, False, False, 0)
+            box.pack_start(self.radio_stop_btn, False, False, 2)
 
             self.radio_item_buttons = {}
             for sid, slabel, surl in RADIO_STATIONS:
@@ -1008,8 +1057,71 @@ def run(test_callback=None):
                 self.radio_item_buttons[sid] = btn
 
             box.show_all()
+            self.radio_stop_btn.hide()
             self.radio_popover.add(box)
             self.radio_button.set_popover(self.radio_popover)
+            self._build_radio_mini_bar()
+
+        def _build_radio_mini_bar(self):
+            self.radio_mini = Gtk.Window(title="إذاعة القرآن")
+            self.radio_mini.set_decorated(False)
+            self.radio_mini.set_resizable(False)
+            self.radio_mini.set_accept_focus(False)
+            self.radio_mini.set_keep_above(True)
+            self.radio_mini.set_skip_taskbar_hint(True)
+            self.radio_mini.set_skip_pager_hint(True)
+            self.radio_mini.set_app_paintable(True)
+            self.radio_mini.set_visual(self.radio_mini.get_screen().get_rgba_visual())
+
+            pill = Gtk.Box(spacing=8)
+            pill.set_direction(Gtk.TextDirection.LTR)
+            pill.set_name("radio-mini")
+
+            self.mini_stop_btn = Gtk.Button(label="■ إيقاف")
+            self.mini_stop_btn.get_style_context().add_class("mini-stop")
+            self._enable_pointer_cursor(self.mini_stop_btn)
+            self.mini_stop_btn.connect("clicked", lambda *_: self.stop_radio())
+
+            self.mini_toggle_btn = Gtk.Button(label="❚❚")
+            self.mini_toggle_btn.get_style_context().add_class("mini-btn")
+            self._enable_pointer_cursor(self.mini_toggle_btn)
+            self.mini_toggle_btn.connect("clicked", self.toggle_radio_pause)
+
+            self.mini_label = Gtk.Label(label="إذاعة القرآن")
+            self.mini_open_btn = Gtk.Button(label="الآية")
+            self.mini_open_btn.get_style_context().add_class("mini-btn")
+            self._enable_pointer_cursor(self.mini_open_btn)
+            self.mini_open_btn.connect("clicked", lambda *_: self.show())
+
+            pill.pack_start(self.mini_stop_btn, False, False, 0)
+            pill.pack_start(self.mini_toggle_btn, False, False, 0)
+            pill.pack_start(self.mini_label, False, False, 4)
+            pill.pack_start(self.mini_open_btn, False, False, 0)
+            pill.show_all()
+            self.radio_mini.add(pill)
+            self.radio_mini.hide()
+            self.radio_paused = False
+
+        def _position_mini_bar(self):
+            monitor = Gdk.Display.get_default().get_monitor(0)
+            geo = monitor.get_geometry()
+            self.radio_mini.show_all()
+            alloc = self.radio_mini.get_allocation()
+            w = max(240, alloc.width)
+            h = max(42, alloc.height)
+            self.radio_mini.move(geo.x + geo.width - w - 24, geo.y + geo.height - h - 56)
+
+        def toggle_radio_pause(self, *_):
+            if not self.radio_player or Gst is None or not self.radio_active_id:
+                return
+            if getattr(self, "radio_paused", False):
+                self.radio_paused = False
+                self.radio_player.set_state(Gst.State.PLAYING)
+                self.mini_toggle_btn.set_label("❚❚")
+            else:
+                self.radio_paused = True
+                self.radio_player.set_state(Gst.State.PAUSED)
+                self.mini_toggle_btn.set_label("▶")
 
         def start_radio(self, station_id, label_text, url):
             self.radio_popover.popdown()
@@ -1021,11 +1133,14 @@ def run(test_callback=None):
                 self.radio_reconnect_timer = None
             self.radio_active_id = station_id
             self.radio_active_url = url
+            self.radio_paused = False
             self.radio_player.set_state(Gst.State.NULL)
             self.radio_player.set_property("uri", url)
             self.radio_player.set_state(Gst.State.PLAYING)
             self.radio_button.get_style_context().add_class("icon-active")
             self.radio_stop_btn.show()
+            self.mini_label.set_text(label_text)
+            self.mini_toggle_btn.set_label("❚❚")
             for sid, btn in self.radio_item_buttons.items():
                 ctx = btn.get_style_context()
                 ctx.add_class("selected") if sid == station_id else ctx.remove_class("selected")
@@ -1037,6 +1152,7 @@ def run(test_callback=None):
         def stop_radio(self):
             self.radio_popover.popdown()
             self.radio_active_id = None
+            self.radio_paused = False
             if self.radio_reconnect_timer:
                 GLib.source_remove(self.radio_reconnect_timer)
                 self.radio_reconnect_timer = None
@@ -1044,6 +1160,8 @@ def run(test_callback=None):
                 self.radio_player.set_state(Gst.State.NULL)
             self.radio_button.get_style_context().remove_class("icon-active")
             self.radio_stop_btn.hide()
+            if hasattr(self, "radio_mini"):
+                self.radio_mini.hide()
             for btn in self.radio_item_buttons.values():
                 btn.get_style_context().remove_class("selected")
 
@@ -1365,6 +1483,8 @@ def run(test_callback=None):
             self.window.show_all()
             if not self.tafsir_open:
                 self.tafsir_box.hide()
+            if hasattr(self, "radio_mini"):
+                self.radio_mini.hide()
             self.visible = True
             self.animate(True)
             self.persist()
@@ -1380,6 +1500,8 @@ def run(test_callback=None):
                 self.visible = False
                 self.animate(False, self.window.hide)
                 self.schedule(delay_seconds)
+                if self.radio_active_id and hasattr(self, "radio_mini"):
+                    self._position_mini_bar()
             return False
 
         def schedule(self, delay_seconds=None):

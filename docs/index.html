@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
-<link rel="stylesheet" href="styles.css?v=20261231-8">
+<link rel="stylesheet" href="styles.css?v=20261231-9">
 </head>
 <body>
 
@@ -577,7 +577,8 @@
 
   const radioStopBtn = document.createElement('button');
   radioStopBtn.type = 'button';
-  radioStopBtn.textContent = 'إيقاف الإذاعة';
+  radioStopBtn.className = 'radio-stop';
+  radioStopBtn.textContent = '■ إيقاف الإذاعة';
   radioStopBtn.style.display = 'none';
   radioStopBtn.addEventListener('click', () => {
     radioAudio.pause();

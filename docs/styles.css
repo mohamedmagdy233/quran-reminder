@@ -542,6 +542,15 @@
   }
   .app-radio-menu button:hover { background: rgba(16, 185, 129, 0.14); color: #10b981; }
   .app-radio-menu button.selected { background: rgba(16, 185, 129, 0.18); color: #10b981; font-weight: 600; }
+  .app-radio-menu button.radio-stop {
+    background: rgba(239, 68, 68, 0.18);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    text-align: center;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .app-radio-menu button.radio-stop:hover { background: rgba(239, 68, 68, 0.30); color: #fecaca; }
 
   .app-progress-bar {
     height: 3px;

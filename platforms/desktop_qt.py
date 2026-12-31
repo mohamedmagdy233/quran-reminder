@@ -814,6 +814,7 @@ def run_qt():
             self.tafsir_btn.style().polish(self.tafsir_btn)
             self.refresh()
             self.persist()
+            self.radio_mini.hide()
             self.show()
 
         def confirm_reading(self):
@@ -822,6 +823,8 @@ def run_qt():
             self.persist()
             self.refresh()
             self.hide()
+            if self.radio_active_id:
+                self._position_mini_bar()
             self.schedule(load_config()["interval_seconds"])
 
         def read_and_next(self):
@@ -839,6 +842,8 @@ def run_qt():
         def snooze(self):
             self.stop_audio()
             self.hide()
+            if self.radio_active_id:
+                self._position_mini_bar()
             self.schedule(load_config()["snooze_seconds"])
 
         def copy_verse(self):
@@ -883,7 +888,7 @@ def run_qt():
             menu = QMenu(self.radio_btn)
             note = menu.addAction("إذاعة القرآن الكريم · تحتاج إنترنت")
             note.setEnabled(False)
-            self.radio_stop_action = menu.addAction("إيقاف الإذاعة")
+            self.radio_stop_action = menu.addAction("■ إيقاف الإذاعة")
             self.radio_stop_action.triggered.connect(self.stop_radio)
             self.radio_stop_action.setVisible(False)
             menu.addSeparator()
@@ -892,22 +897,88 @@ def run_qt():
                 act.triggered.connect(lambda _c=False, i=sid, l=slabel, u=surl: self.start_radio(i, l, u))
             self.radio_menu = menu
             self.radio_btn.setMenu(menu)
+            self._build_radio_mini_bar()
+
+        def _build_radio_mini_bar(self):
+            mini = QWidget()
+            mini.setWindowFlags(
+                Qt.WindowType.FramelessWindowHint
+                | Qt.WindowType.WindowStaysOnTopHint
+                | Qt.WindowType.Tool
+                | Qt.WindowType.WindowDoesNotAcceptFocus
+            )
+            mini.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+            mini.setStyleSheet(
+                "QWidget { background: #0b0c0d; border: 1px solid rgba(16,185,129,0.45); border-radius: 18px; "
+                "color: #f5f7f8; font-family: 'Alexandria', 'Segoe UI', sans-serif; font-size: 12px; }"
+                "QPushButton { background: rgba(255,255,255,0.08); border: none; border-radius: 11px; padding: 4px 10px; color: #f5f7f8; }"
+                "QPushButton:hover { background: rgba(16,185,129,0.28); }"
+                "QPushButton#miniStop { background: rgba(239,68,68,0.24); color: #fca5a5; font-weight: 600; }"
+                "QPushButton#miniStop:hover { background: rgba(239,68,68,0.38); }"
+            )
+            lay = QHBoxLayout(mini)
+            lay.setContentsMargins(10, 6, 10, 6)
+            lay.setSpacing(6)
+            stop_b = QPushButton("■ إيقاف")
+            stop_b.setObjectName("miniStop")
+            stop_b.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            stop_b.clicked.connect(self.stop_radio)
+            self.mini_toggle_btn = QPushButton("❚❚")
+            self.mini_toggle_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self.mini_toggle_btn.clicked.connect(self.toggle_radio_pause)
+            self.mini_label = QLabel("إذاعة القرآن")
+            self.mini_label.setStyleSheet("border: none; padding: 0 4px;")
+            open_b = QPushButton("الآية")
+            open_b.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            open_b.clicked.connect(self.show_reminder)
+            lay.addWidget(stop_b)
+            lay.addWidget(self.mini_toggle_btn)
+            lay.addWidget(self.mini_label)
+            lay.addWidget(open_b)
+            self.radio_mini = mini
+            self.radio_paused = False
+
+        def _position_mini_bar(self):
+            self.radio_mini.adjustSize()
+            screen = QGuiApplication.primaryScreen().availableGeometry()
+            self.radio_mini.move(
+                screen.x() + screen.width() - self.radio_mini.width() - 24,
+                screen.y() + screen.height() - self.radio_mini.height() - 24,
+            )
+            self.radio_mini.show()
+
+        def toggle_radio_pause(self):
+            if not self.radio_active_id:
+                return
+            if self.radio_paused:
+                self.radio_paused = False
+                self.radio_player.play()
+                self.mini_toggle_btn.setText("❚❚")
+            else:
+                self.radio_paused = True
+                self.radio_player.pause()
+                self.mini_toggle_btn.setText("▶")
 
         def start_radio(self, station_id, label_text, url):
             self.stop_audio()
             self.radio_active_id = station_id
             self.radio_active_url = url
+            self.radio_paused = False
             self.radio_player.setSource(QUrl(url))
             self.radio_player.play()
             self.radio_stop_action.setVisible(True)
+            self.mini_label.setText(label_text)
+            self.mini_toggle_btn.setText("❚❚")
             self.radio_btn.setStyleSheet("font-size: 16px; min-width: 36px; color: #10b981;")
             self.radio_btn.setToolTip(f"شغّال: {label_text}")
 
         def stop_radio(self):
             self.radio_active_id = None
             self.radio_active_url = None
+            self.radio_paused = False
             self.radio_player.stop()
             self.radio_stop_action.setVisible(False)
+            self.radio_mini.hide()
             self.radio_btn.setStyleSheet("")
             self.radio_btn.setToolTip("إذاعة القرآن الكريم (تحتاج إنترنت)")
 
