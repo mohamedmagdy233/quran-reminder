@@ -114,7 +114,7 @@ def to_arabic_digits(number):
 
 def run_qt():
     from PySide6.QtCore import Qt, QLockFile, QTimer, QUrl, Signal, QObject
-    from PySide6.QtGui import QFontDatabase, QGuiApplication, QCursor
+    from PySide6.QtGui import QFontDatabase, QGuiApplication, QCursor, QIcon
     from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
     from PySide6.QtWidgets import (
         QApplication,
@@ -133,6 +133,9 @@ def run_qt():
 
     app = QApplication.instance() or QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    icon_file = ROOT / "assets" / "icon.png"
+    if icon_file.exists():
+        app.setWindowIcon(QIcon(str(icon_file)))
 
     # Single-instance guard so two copies never overwrite state.json back to ayah 1
     STATE.parent.mkdir(parents=True, exist_ok=True)
@@ -187,6 +190,8 @@ def run_qt():
             self.player.mediaStatusChanged.connect(self._on_media_status)
 
             self.setWindowTitle("آية من القرآن")
+            if icon_file.exists():
+                self.setWindowIcon(QIcon(str(icon_file)))
             self.setWindowFlags(
                 Qt.WindowType.FramelessWindowHint
                 | Qt.WindowType.WindowStaysOnTopHint

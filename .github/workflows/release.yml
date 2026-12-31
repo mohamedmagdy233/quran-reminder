@@ -45,7 +45,7 @@ jobs:
 
       - name: Build Windows app with PyInstaller
         shell: pwsh
-        run: pyinstaller --noconfirm --windowed --name "QuranReminder" --add-data "data;data" --add-data "fonts;fonts" --add-data "progress.py;." --add-data "updater.py;." --add-data "build_info.json;." --hidden-import progress --hidden-import updater --paths . platforms/desktop_qt.py
+        run: pyinstaller --noconfirm --windowed --name "QuranReminder" --icon "assets/icon.ico" --add-data "data;data" --add-data "fonts;fonts" --add-data "assets;assets" --add-data "progress.py;." --add-data "updater.py;." --add-data "build_info.json;." --hidden-import progress --hidden-import updater --paths . platforms/desktop_qt.py
 
       - name: Compile Inno Setup installer (.exe)
         shell: pwsh
@@ -80,7 +80,7 @@ jobs:
           curl -fsSL "https://github.com/google/fonts/raw/main/ofl/arefruqaa/ArefRuqaa-Bold.ttf" -o fonts/ArefRuqaa/ArefRuqaa-Bold.ttf
 
       - name: Install build dependencies
-        run: python3 -m pip install --upgrade pip pyinstaller PySide6
+        run: python3 -m pip install --upgrade pip pyinstaller PySide6 Pillow
 
       - name: Stamp build_info.json
         run: |
@@ -90,9 +90,11 @@ jobs:
       - name: Build macOS .app bundle
         run: |
           pyinstaller --noconfirm --windowed --name "QuranReminder" \
+            --icon "assets/icon.png" \
             --osx-bundle-identifier "com.jisr.quran-reminder" \
             --add-data "data:data" \
             --add-data "fonts:fonts" \
+            --add-data "assets:assets" \
             --add-data "progress.py:." \
             --add-data "updater.py:." \
             --add-data "build_info.json:." \
@@ -137,8 +139,11 @@ jobs:
           mkdir -p \
             "$PKG/DEBIAN" \
             "$PKG/opt/quran-reminder/data" \
+            "$PKG/opt/quran-reminder/assets" \
             "$PKG/usr/bin" \
             "$PKG/usr/share/applications" \
+            "$PKG/usr/share/icons/hicolor/scalable/apps" \
+            "$PKG/usr/share/icons/hicolor/512x512/apps" \
             "$PKG/usr/share/fonts/truetype/quran-reminder" \
             "$PKG/etc/xdg/autostart" \
             release
@@ -147,6 +152,9 @@ jobs:
           printf '{"sha":"%s","built_at":"%s"}\n' "$GITHUB_SHA" "$BUILT_AT" > "$PKG/opt/quran-reminder/build_info.json"
           cp app.py ui.py progress.py updater.py "$PKG/opt/quran-reminder/"
           cp data/verses.json "$PKG/opt/quran-reminder/data/"
+          cp assets/icon.svg assets/icon.png "$PKG/opt/quran-reminder/assets/"
+          cp assets/icon.svg "$PKG/usr/share/icons/hicolor/scalable/apps/quran-reminder.svg"
+          cp assets/icon.png "$PKG/usr/share/icons/hicolor/512x512/apps/quran-reminder.png"
           cp fonts/Alexandria/Alexandria.ttf "$PKG/usr/share/fonts/truetype/quran-reminder/"
           cp fonts/ArefRuqaa/ArefRuqaa-Regular.ttf fonts/ArefRuqaa/ArefRuqaa-Bold.ttf "$PKG/usr/share/fonts/truetype/quran-reminder/"
 
@@ -163,6 +171,7 @@ jobs:
           Name[ar]=آية من القرآن
           Comment=Calm offline Quran reminder overlay
           Exec=/usr/bin/quran-reminder --run
+          Icon=quran-reminder
           Terminal=false
           Categories=Utility;
           EOF

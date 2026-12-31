@@ -451,6 +451,12 @@ def run(test_callback=None):
                     bus.connect("message::error", self.on_audio_end)
 
             self.window = Gtk.Window(title="آية من القرآن")
+            icon_path = Path(__file__).resolve().parent / "assets" / "icon.png"
+            if icon_path.exists():
+                try:
+                    self.window.set_icon_from_file(str(icon_path))
+                except Exception:
+                    pass
             self.window.set_decorated(False)
             self.window.set_resizable(False)
             self.window.set_accept_focus(False)
