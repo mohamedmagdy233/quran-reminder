@@ -493,6 +493,47 @@
     transition: width 0.45s ease;
   }
 
+  /* Live Demo Calm Paper Light Mode */
+  .app-card.light {
+    background: #faf9f6;
+    border-color: rgba(15, 23, 42, 0.14);
+  }
+  .app-card.light .app-surah strong { color: #0f172a; }
+  .app-card.light .app-surah span,
+  .app-card.light .app-stats .st-overall { color: #64748b; }
+  .app-card.light .app-stats .st-daily { color: #059669; }
+  .app-card.light .app-stats .st-streak { color: #b45309; }
+  .app-card.light .app-verse { color: #0f172a; }
+  .app-card.light .app-ornament::before,
+  .app-card.light .app-ornament::after { background: rgba(15, 23, 42, 0.16); }
+  .app-card.light .app-tafsir-inner { background: rgba(15, 23, 42, 0.05); color: #334155; }
+  .app-card.light .app-tafsir-inner small { color: #059669; }
+  .app-card.light .app-toast { color: #059669; }
+  .app-card.light .app-dock {
+    background: #f0efe9;
+    border-color: rgba(15, 23, 42, 0.10);
+  }
+  .app-card.light .app-sep { background: rgba(15, 23, 42, 0.12); }
+  .app-card.light .app-icon-btn { color: #334155; }
+  .app-card.light .app-icon-btn:hover { background: rgba(15, 23, 42, 0.07); color: #0f172a; }
+  .app-card.light .app-icon-btn.accent { color: #059669; }
+  .app-card.light .app-reciter-btn {
+    background: rgba(15, 23, 42, 0.05);
+    border-color: rgba(15, 23, 42, 0.12);
+    color: #0f172a;
+  }
+  .app-card.light .app-play-btn {
+    background: rgba(15, 23, 42, 0.08);
+    border-color: rgba(15, 23, 42, 0.14);
+    color: #0f172a;
+  }
+  .app-card.light .app-play-btn.playing {
+    background: #10b981;
+    border-color: #10b981;
+    color: #02140d;
+  }
+  .app-card.light .app-progress-bar { background: rgba(15, 23, 42, 0.08); }
+
   @media (max-width: 680px) {
     html, body { overflow-x: hidden; }
     .container { padding: 0 16px; }

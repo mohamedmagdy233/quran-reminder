@@ -55,6 +55,7 @@ DEFAULT_CONFIG = {
     "interval_seconds": 2880,   # 8h / 10 ayahs = 48 minutes
     "snooze_seconds": 600,      # 10 minutes auto-snooze
     "reciter": "ar.minshawi",
+    "theme": "dark",
 }
 
 
@@ -73,6 +74,8 @@ def load_config():
     value["interval_seconds"] = max(10, int(value.get("interval_seconds", 2880)))
     if value.get("reciter") not in {c for c, _ in RECITERS}:
         value["reciter"] = "ar.minshawi"
+    if value.get("theme") not in ("dark", "light"):
+        value["theme"] = "dark"
     return value
 
 
@@ -136,6 +139,7 @@ def run_qt():
             )
             self.config = load_config()
             self.selected_reciter = self.config["reciter"]
+            self.theme = self.config.get("theme", "dark")
             self.tafsir_open = False
             self.playing = False
             self.audio_token = 0
@@ -309,6 +313,13 @@ def run_qt():
             dock_layout.addWidget(self.snooze_btn)
             dock_layout.addWidget(self.copy_btn)
             dock_layout.addWidget(self.settings_btn)
+
+            self.theme_btn = QPushButton("☾")
+            self.theme_btn.setObjectName("iconBtn")
+            self.theme_btn.setToolTip("تبديل الوضع الفاتح / الداكن")
+            self.theme_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self.theme_btn.clicked.connect(self.toggle_theme)
+            dock_layout.addWidget(self.theme_btn)
             dock_layout.addStretch(1)
 
             self.tafsir_btn = QPushButton("أفهم")
@@ -435,6 +446,9 @@ def run_qt():
             self.timer.setSingleShot(True)
             self.timer.timeout.connect(self.show_reminder)
 
+            self.scroll = scroll
+            self.scroll_content = scroll_content
+            self._apply_theme()
             self.show_reminder()
             QTimer.singleShot(3000, self._start_update_check)
             self.update_timer = QTimer(self)
@@ -540,6 +554,33 @@ def run_qt():
             self.schedule(seconds)
             self.interval_hint.setText(f"تم الحفظ: كل {int(minutes) if minutes == int(minutes) else minutes} دقيقة")
             self.settings_menu.close()
+
+        def _apply_theme(self):
+            is_light = self.theme == "light"
+            bg = "#faf9f6" if is_light else "#000000"
+            dock_bg = "#f0efe9" if is_light else "#0b0c0d"
+            fg = "#0f172a" if is_light else "#f5f7f8"
+            muted = "#64748b" if is_light else "#5c656e"
+            border = "rgba(15,23,42,0.12)" if is_light else "rgba(255,255,255,0.08)"
+            self.scroll.viewport().setStyleSheet(f"background-color: {bg}; border: none;")
+            self.scroll_content.setStyleSheet(f"background-color: {bg};")
+            self.card.setStyleSheet(f"QFrame#card {{ background: {bg}; border: 1px solid {border}; border-radius: 26px; }}")
+            self.surah_name_label.setStyleSheet(f"font-size: 14px; font-weight: 600; color: {fg};")
+            self.surah_pos_label.setStyleSheet(f"font-size: 12px; color: {muted};")
+            self.overall_label.setStyleSheet(f"font-size: 12px; color: {muted};")
+            self.arabic.setStyleSheet(f"font-family: 'Aref Ruqaa', 'Amiri', serif; font-size: 36px; color: {fg};")
+            self.tafsir_text.setStyleSheet(f"font-size: 13.5px; color: {'#334155' if is_light else '#cbd5e1'};")
+            self.findChild(QFrame, "dock").setStyleSheet(f"QFrame#dock {{ background: {dock_bg}; border: 1px solid {border}; border-radius: 18px; }}")
+            self.theme_btn.setText("☀" if is_light else "☾")
+            self.theme_btn.setStyleSheet(f"font-size: 16px; min-width: 36px; color: {'#b45309' if is_light else '#a8b0b8'};")
+
+        def toggle_theme(self):
+            self.theme = "light" if self.theme == "dark" else "dark"
+            cfg = load_config()
+            cfg["theme"] = self.theme
+            self.config = cfg
+            write_json(CONFIG, cfg)
+            self._apply_theme()
 
         def persist(self):
             write_json(STATE, self.progress.to_record())

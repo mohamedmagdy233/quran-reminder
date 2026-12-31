@@ -55,6 +55,7 @@ DEFAULT_CONFIG = {
     "interval_seconds": 2880,   # 8h / 10 ayahs = 48 minutes
     "snooze_seconds": 600,      # 10 minutes auto-snooze
     "reciter": "ar.minshawi",   # Default: محمد صديق المنشاوي
+    "theme": "dark",            # Default: dark mode ("dark" | "light")
 }
 
 
@@ -77,6 +78,8 @@ def load_config():
     valid_reciters = {code for code, _ in RECITERS}
     if value.get("reciter") not in valid_reciters:
         value["reciter"] = "ar.minshawi"
+    if value.get("theme") not in ("dark", "light"):
+        value["theme"] = "dark"
     return value
 
 
@@ -380,6 +383,47 @@ def run(test_callback=None):
         scrollbar { background: transparent; }
         scrollbar slider { background: #262c30; border-radius: 6px; min-width: 4px; }
         scrollbar slider:hover { background: #3f484e; }
+
+        /* Calm Paper Light Mode */
+        #card.light {
+            background: #faf9f6;
+            border-color: rgba(17, 24, 39, 0.12);
+        }
+        #card.light label { color: #111827; }
+        #card.light .surah-name { color: #111827; }
+        #card.light .surah-pos { color: #6b7280; }
+        #card.light .stat-overall { color: #6b7280; }
+        #card.light .stat-daily { color: #059669; }
+        #card.light .stat-streak { color: #b45309; }
+        #card.light .verse { color: #0f172a; }
+        #card.light #tafsir-card { background: rgba(15, 23, 42, 0.05); }
+        #card.light .tafsir-tag { color: #059669; }
+        #card.light .tafsir-text { color: #334155; }
+        #card.light #dock {
+            background: #f0efe9;
+            border-color: rgba(17, 24, 39, 0.10);
+        }
+        #card.light .dock-sep { background: rgba(17, 24, 39, 0.12); }
+        #card.light button { color: #334155; }
+        #card.light button:hover { background-color: rgba(15, 23, 42, 0.07); color: #0f172a; }
+        #card.light button.read-btn { background-color: #0e7a5a; color: #ffffff; }
+        #card.light button.read-btn label { color: #ffffff; }
+        #card.light button.read-btn:hover { background-color: #10b981; }
+        #card.light button.reciter-trigger {
+            background-color: rgba(15, 23, 42, 0.05);
+            border-color: rgba(15, 23, 42, 0.12);
+            color: #111827;
+        }
+        #card.light button.reciter-trigger label { color: #111827; }
+        #card.light #play-btn {
+            background-color: rgba(15, 23, 42, 0.08);
+            border-color: rgba(15, 23, 42, 0.14);
+        }
+        #card.light #play-btn.playing {
+            background-color: #10b981;
+            border-color: #10b981;
+        }
+        #card.light progressbar trough { background-color: rgba(15, 23, 42, 0.08); }
     """)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 
@@ -432,6 +476,8 @@ def run(test_callback=None):
             card.set_direction(Gtk.TextDirection.LTR)
             card.set_name("card")
             card.set_size_request(self.popup_width, -1)
+            self.card = card
+            self.theme = self.config.get("theme", "dark")
             self.window.add(card)
 
             # 1. Top Meta Bar
@@ -555,6 +601,10 @@ def run(test_callback=None):
             left_group.pack_start(self.copy_button, False, False, 0)
             left_group.pack_start(self.settings_button, False, False, 0)
 
+            self.theme_button = IconButton("moon", "تبديل الوضع الفاتح / الداكن", color="#a8b0b8", size=16)
+            self.theme_button.connect("clicked", self.toggle_theme)
+            left_group.pack_start(self.theme_button, False, False, 0)
+
             # Right side: Tafsir ("أفهم") + Custom Dark Reciter Dropdown + Play/Pause
             right_group = Gtk.Box(spacing=8)
             self.tafsir_button = IconButton("book", "أفهم — عرض التفسير الميسّر", color="#a8b0b8", size=17)
@@ -615,6 +665,7 @@ def run(test_callback=None):
             for sig, action in ((signal.SIGUSR1, self.show), (signal.SIGUSR2, self.hide)):
                 GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda callback=action: callback() or True)
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.shutdown)
+            self._apply_theme()
             self.show()
             self.schedule()
             GLib.timeout_add_seconds(3, self._start_update_check)
@@ -728,6 +779,26 @@ def run(test_callback=None):
             self.schedule(seconds)
             self.interval_hint.set_text(f"تم الحفظ: كل {int(minutes) if minutes == int(minutes) else minutes} دقيقة")
             self.settings_popover.popdown()
+
+        def _apply_theme(self):
+            is_light = self.theme == "light"
+            ctx = self.card.get_style_context()
+            if is_light:
+                ctx.add_class("light")
+                self.theme_button.set_icon("sun", color="#b45309")
+                self.play_button.set_icon("pause" if self.playing else "play", color="#02140d" if self.playing else "#0f172a")
+            else:
+                ctx.remove_class("light")
+                self.theme_button.set_icon("moon", color="#a8b0b8")
+                self.play_button.set_icon("pause" if self.playing else "play", color="#02140d" if self.playing else "#f5f7f8")
+
+        def toggle_theme(self, *_):
+            self.theme = "light" if self.theme == "dark" else "dark"
+            cfg = load_config()
+            cfg["theme"] = self.theme
+            self.config = cfg
+            write_json(CONFIG, cfg)
+            self._apply_theme()
 
         def _enable_pointer_cursor(self, widget):
             widget.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
@@ -1026,7 +1097,8 @@ def run(test_callback=None):
         def on_timer(self):
             self.timer = None
             if not self.visible:
-                self.show()
+                self._apply_theme()
+            self.show()
             self.schedule()
             return False
 

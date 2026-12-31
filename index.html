@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
-<link rel="stylesheet" href="styles.css?v=20261231-2">
+<link rel="stylesheet" href="styles.css?v=20261231-3">
 </head>
 <body>
 
@@ -56,7 +56,7 @@
       <span>جرّب التطبيق لايف — اضغط تشغيل للاستماع بصوت المنشاوي أو غيّر القارئ</span>
     </div>
 
-    <div class="app-card">
+    <div class="app-card" id="demo-app-card">
       <!-- Top Bar -->
       <div class="app-topbar">
         <div class="app-surah">
@@ -118,6 +118,9 @@
               <small>مثال: 30 = نص ساعة · 75 = ساعة وربع</small>
             </div>
           </div>
+          <button class="app-icon-btn" id="demo-theme-btn" type="button" title="تبديل الوضع الفاتح / الداكن">
+            <svg id="demo-theme-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
         </div>
 
         <div class="app-dock-group">
@@ -501,6 +504,28 @@
     reciterMenu.classList.remove('open');
     settingsMenu.classList.remove('open');
   });
+
+  // Persistent Dark / Light mode toggle (default: dark)
+  const demoCard = document.getElementById('demo-app-card');
+  const themeBtn = document.getElementById('demo-theme-btn');
+  const themeIcon = document.getElementById('demo-theme-icon');
+  const MOON_SVG = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  const SUN_SVG = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>';
+  let demoTheme = 'dark';
+  try { demoTheme = localStorage.getItem('qr_demo_theme') === 'light' ? 'light' : 'dark'; } catch (_) {}
+
+  function applyDemoTheme() {
+    const isLight = demoTheme === 'light';
+    demoCard.classList.toggle('light', isLight);
+    themeIcon.innerHTML = isLight ? SUN_SVG : MOON_SVG;
+    themeBtn.style.color = isLight ? '#b45309' : '';
+  }
+  themeBtn.addEventListener('click', () => {
+    demoTheme = demoTheme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('qr_demo_theme', demoTheme); } catch (_) {}
+    applyDemoTheme();
+  });
+  applyDemoTheme();
 
   tafsirBtn.addEventListener('click', () => {
     demoTafsirOpen = !demoTafsirOpen;
