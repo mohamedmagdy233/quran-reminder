@@ -502,7 +502,8 @@ def run_qt():
         def _show_update_banner(self, info):
             already_same = self.pending_update and self.pending_update.get("sha") == info.get("sha")
             self.pending_update = info
-            self.update_btn.setText(f"يتوفر تحديث جديد ({info['tag']}) — اضغط للتحديث")
+            self.update_btn.setEnabled(True)
+            self.update_btn.setText("يتوفر تحديث جديد — حدّث الآن")
             self.update_btn.show()
             self.center()
             if not already_same and not self.isVisible():
@@ -592,7 +593,18 @@ def run_qt():
 
         def manual_check_update(self):
             self.check_update_btn.setEnabled(False)
-            self.check_update_btn.setText("…")
+            self._spin_step = 0
+            frames = ["◐", "◓", "◑", "◒"]
+            if not hasattr(self, "_spin_timer"):
+                self._spin_timer = QTimer(self)
+                self._spin_timer.timeout.connect(
+                    lambda: (
+                        setattr(self, "_spin_step", (self._spin_step + 1) % 4),
+                        self.check_update_btn.setText(frames[self._spin_step]),
+                    )
+                )
+            self.check_update_btn.setText(frames[0])
+            self._spin_timer.start(100)
 
             def worker():
                 info = check_for_update(ROOT)
@@ -601,14 +613,25 @@ def run_qt():
             threading.Thread(target=worker, daemon=True).start()
 
         def _on_manual_update_result(self, info):
+            if hasattr(self, "_spin_timer"):
+                self._spin_timer.stop()
+            self.check_update_btn.setText("↻")
             self.check_update_btn.setEnabled(True)
             if info:
-                self.check_update_btn.setText("↻")
                 self._show_update_banner(info)
             else:
-                self.check_update_btn.setText("✓")
-                self.check_update_btn.setToolTip("أنت على أحدث إصدار ✓")
-                QTimer.singleShot(2000, lambda: (self.check_update_btn.setText("↻"), self.check_update_btn.setToolTip("تحقق من وجود تحديث")))
+                self.pending_update = None
+                self.update_btn.setEnabled(False)
+                self.update_btn.setText("أنت على آخر إصدار")
+                self.update_btn.show()
+                self.center()
+                QTimer.singleShot(2500, self._hide_up_to_date_pill)
+
+        def _hide_up_to_date_pill(self):
+            if not self.pending_update:
+                self.update_btn.hide()
+                self.update_btn.setEnabled(True)
+                self.center()
 
         def save_interval(self):
             try:

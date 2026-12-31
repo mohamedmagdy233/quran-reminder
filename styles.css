@@ -363,6 +363,14 @@
     border-color: rgba(16, 185, 129, 0.30);
     color: #10b981;
   }
+  @keyframes qrSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  .app-icon-btn.spinning svg {
+    animation: qrSpin 0.65s linear infinite;
+    color: #10b981;
+  }
 
   .app-play-btn {
     width: 38px; height: 38px;

@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
-<link rel="stylesheet" href="styles.css?v=20261231-4">
+<link rel="stylesheet" href="styles.css?v=20261231-5">
 </head>
 <body>
 
@@ -511,8 +511,14 @@
     showToast(`تم الحفظ: تظهر الآية كل ${label} (تجربة)`);
   });
 
-  document.getElementById('demo-refresh-btn').addEventListener('click', () => {
-    showToast('أنت على أحدث إصدار ✓');
+  document.getElementById('demo-refresh-btn').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    if (btn.classList.contains('spinning')) return;
+    btn.classList.add('spinning');
+    setTimeout(() => {
+      btn.classList.remove('spinning');
+      showToast('أنت على آخر إصدار');
+    }, 900);
   });
 
   document.addEventListener('click', () => {

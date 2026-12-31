@@ -693,7 +693,8 @@ def run(test_callback=None):
         def _show_update_banner(self, info):
             already_same = self.pending_update and self.pending_update.get("sha") == info.get("sha")
             self.pending_update = info
-            self.update_button.set_label(f"يتوفر تحديث جديد ({info['tag']}) — اضغط للتحديث")
+            self.update_button.set_sensitive(True)
+            self.update_button.set_label("يتوفر تحديث جديد — حدّث الآن")
             self.update_button.show()
             if not already_same:
                 try:
@@ -790,7 +791,7 @@ def run(test_callback=None):
 
         def manual_check_update(self, *_):
             self.check_update_btn.set_sensitive(False)
-            self.check_update_btn.set_icon("refresh", color="#10b981")
+            self._start_refresh_spin()
 
             def worker():
                 info = check_for_update(Path(__file__).resolve().parent)
@@ -798,15 +799,55 @@ def run(test_callback=None):
 
             threading.Thread(target=worker, daemon=True).start()
 
+        def _start_refresh_spin(self):
+            self._spin_angle = 0
+            if getattr(self, "_spin_timer", None):
+                GLib.source_remove(self._spin_timer)
+
+            def tick():
+                self._spin_angle = (self._spin_angle + 30) % 360
+                svg = (
+                    f'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" '
+                    f'fill="none" stroke="#10b981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+                    f'<g transform="rotate({self._spin_angle} 12 12)">{IconButton.ICONS["refresh"][0]}</g></svg>'
+                )
+                loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+                loader.write(svg.encode("utf-8"))
+                loader.close()
+                old = self.check_update_btn.get_child()
+                if old:
+                    self.check_update_btn.remove(old)
+                img = Gtk.Image.new_from_pixbuf(loader.get_pixbuf())
+                self.check_update_btn.add(img)
+                img.show()
+                return True
+
+            self._spin_timer = GLib.timeout_add(45, tick)
+
+        def _stop_refresh_spin(self):
+            timer = getattr(self, "_spin_timer", None)
+            if timer:
+                GLib.source_remove(timer)
+                self._spin_timer = None
+            self.check_update_btn.set_icon("refresh", color="#a8b0b8")
+
         def _on_manual_update_result(self, info):
+            self._stop_refresh_spin()
             self.check_update_btn.set_sensitive(True)
             if info:
-                self.check_update_btn.set_icon("refresh", color="#3DFF8B")
                 self._show_update_banner(info)
             else:
-                self.check_update_btn.set_icon("check", color="#10b981")
-                self.check_update_btn.set_tooltip_text("أنت على أحدث إصدار ✓")
-                GLib.timeout_add(2000, lambda: (self.check_update_btn.set_icon("refresh", color="#a8b0b8"), self.check_update_btn.set_tooltip_text("تحقق من وجود تحديث")) and False)
+                self.pending_update = None
+                self.update_button.set_sensitive(False)
+                self.update_button.set_label("أنت على آخر إصدار")
+                self.update_button.show()
+                GLib.timeout_add(2500, self._hide_up_to_date_pill)
+            return False
+
+        def _hide_up_to_date_pill(self):
+            if not self.pending_update:
+                self.update_button.hide()
+                self.update_button.set_sensitive(True)
             return False
 
         def save_interval(self, *_):
