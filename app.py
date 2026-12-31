@@ -114,6 +114,18 @@ def write_json(path, value):
     temporary.replace(path)
 
 
+def normalize_ar(text):
+    return (
+        text.strip()
+        .replace("أ", "ا")
+        .replace("إ", "ا")
+        .replace("آ", "ا")
+        .replace("ة", "ه")
+        .replace("ى", "ي")
+        .lower()
+    )
+
+
 def to_arabic_digits(number):
     return str(number).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
 
@@ -671,8 +683,22 @@ def run(test_callback=None):
 
             self.reciter_popover = Gtk.Popover.new(self.reciter_button)
             self.reciter_popover.set_position(Gtk.PositionType.TOP)
+            pop_container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            pop_container.set_margin_top(6)
+            pop_container.set_margin_bottom(6)
+            pop_container.set_margin_start(6)
+            pop_container.set_margin_end(6)
+
+            self.reciter_search = Gtk.Entry()
+            self.reciter_search.set_placeholder_text("ابحث عن قارئ...")
+            self.reciter_search.get_style_context().add_class("interval-entry")
+            self.reciter_search.set_direction(Gtk.TextDirection.RTL)
+            self.reciter_search.connect("changed", self._filter_reciters)
+            pop_container.pack_start(self.reciter_search, False, False, 0)
+
             pop_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             self.reciter_item_buttons = {}
+            self.reciter_item_names = {}
             for code, label_text in RECITERS:
                 item_btn = Gtk.Button()
                 item_btn.get_style_context().add_class("reciter-item")
@@ -685,14 +711,18 @@ def run(test_callback=None):
                 item_btn.connect("clicked", lambda _b, c=code, l=label_text: self.select_reciter(c, l))
                 pop_box.pack_start(item_btn, False, False, 0)
                 self.reciter_item_buttons[code] = item_btn
+                self.reciter_item_names[code] = normalize_ar(label_text)
             pop_box.show_all()
             pop_scroll = Gtk.ScrolledWindow()
             pop_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
             pop_scroll.set_propagate_natural_height(True)
-            pop_scroll.set_max_content_height(280)
+            pop_scroll.set_max_content_height(250)
             pop_scroll.add(pop_box)
-            pop_scroll.show_all()
-            self.reciter_popover.add(pop_scroll)
+            pop_container.pack_start(pop_scroll, True, True, 0)
+            pop_container.show_all()
+            self.reciter_popover.add(pop_container)
+            self.reciter_popover.connect("show", self._on_reciter_popover_open)
+            self.reciter_popover.connect("closed", lambda *_: self.window.set_accept_focus(False))
             self.reciter_button.set_popover(self.reciter_popover)
 
             self.play_button = IconButton("play", "استماع للآية (يُحفظ أوفلاين)", color="#f5f7f8", size=15)
@@ -1035,6 +1065,17 @@ def run(test_callback=None):
             self.copy_reset_timer = None
             self.copy_button.set_icon("copy", color="#a8b0b8")
             return False
+
+        def _on_reciter_popover_open(self, *_):
+            self.window.set_accept_focus(True)
+            self.reciter_search.set_text("")
+            self._filter_reciters()
+
+        def _filter_reciters(self, *_):
+            q = normalize_ar(self.reciter_search.get_text())
+            for code, btn in self.reciter_item_buttons.items():
+                match = (not q) or (q in self.reciter_item_names.get(code, ""))
+                btn.show() if match else btn.hide()
 
         def select_reciter(self, code, label_text):
             self.reciter_popover.popdown()

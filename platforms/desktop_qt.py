@@ -130,6 +130,18 @@ def load_state():
     return ReadingProgress()
 
 
+def normalize_ar(text):
+    return (
+        text.strip()
+        .replace("أ", "ا")
+        .replace("إ", "ا")
+        .replace("آ", "ا")
+        .replace("ة", "ه")
+        .replace("ى", "ي")
+        .lower()
+    )
+
+
 def to_arabic_digits(number):
     return str(number).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
 
@@ -397,9 +409,23 @@ def run_qt():
             self.reciter_btn.setToolTip("اختر القارئ")
             self.reciter_menu = QMenu(self.reciter_btn)
             self.reciter_menu.setObjectName("reciterMenu")
+            self.reciter_menu.setMaximumHeight(310)
+            self.reciter_search = QLineEdit()
+            self.reciter_search.setPlaceholderText("ابحث عن قارئ...")
+            self.reciter_search.setStyleSheet(
+                "background: #050607; color: #f5f7f8; border: 1px solid rgba(255,255,255,0.14); "
+                "border-radius: 8px; padding: 6px 10px; margin: 4px 6px; font-family: 'Alexandria', sans-serif; font-size: 12px;"
+            )
+            search_action = QWidgetAction(self.reciter_menu)
+            search_action.setDefaultWidget(self.reciter_search)
+            self.reciter_menu.addAction(search_action)
+            self.reciter_actions = []
             for code, label_text in RECITERS:
                 action = self.reciter_menu.addAction(label_text)
                 action.triggered.connect(lambda _checked=False, c=code, l=label_text: self.select_reciter(c, l))
+                self.reciter_actions.append((action, normalize_ar(label_text)))
+            self.reciter_search.textChanged.connect(self._filter_reciters)
+            self.reciter_menu.aboutToShow.connect(lambda: (self.reciter_search.clear(), self._filter_reciters("")))
             self.reciter_btn.setMenu(self.reciter_menu)
 
             self.play_btn = QPushButton("▶")
@@ -800,6 +826,11 @@ def run_qt():
             self.tafsir_btn.setProperty("active", self.tafsir_open)
             self.tafsir_btn.style().polish(self.tafsir_btn)
             self.center()
+
+        def _filter_reciters(self, query):
+            q = normalize_ar(query)
+            for action, norm_name in self.reciter_actions:
+                action.setVisible((not q) or (q in norm_name))
 
         def select_reciter(self, code, label_text):
             self.selected_reciter = code

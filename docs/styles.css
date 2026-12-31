@@ -442,6 +442,21 @@
   }
   .app-reciter-menu button:hover { background: rgba(16, 185, 129, 0.14); color: #10b981; }
   .app-reciter-menu button.selected { background: rgba(16, 185, 129, 0.18); color: #10b981; font-weight: 600; }
+  .app-reciter-search {
+    width: 100%;
+    background: #050607;
+    color: #f5f7f8;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    padding: 6px 9px;
+    margin-bottom: 4px;
+    font-family: 'Alexandria', sans-serif;
+    font-size: 12px;
+    outline: none;
+    position: sticky;
+    top: 0;
+  }
+  .app-reciter-search:focus { border-color: #10b981; }
 
   .app-settings-wrap { position: relative; }
   .app-settings-menu {

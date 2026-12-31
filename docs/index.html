@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
-<link rel="stylesheet" href="styles.css?v=20261231-6">
+<link rel="stylesheet" href="styles.css?v=20261231-7">
 </head>
 <body>
 
@@ -469,7 +469,16 @@
 
   playBtn.addEventListener('click', () => isPlaying ? stopAudio() : startAudio());
 
-  // Build custom reciter dropdown
+  // Build custom searchable reciter dropdown
+  const normAr = s => s.trim().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
+  const reciterSearch = document.createElement('input');
+  reciterSearch.type = 'search';
+  reciterSearch.className = 'app-reciter-search';
+  reciterSearch.placeholder = 'ابحث عن قارئ...';
+  reciterSearch.addEventListener('click', (e) => e.stopPropagation());
+  reciterMenu.appendChild(reciterSearch);
+
+  const reciterItems = [];
   DEMO_RECITERS.forEach(([code, name]) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -489,6 +498,14 @@
       }
     });
     reciterMenu.appendChild(b);
+    reciterItems.push({ el: b, key: normAr(name) });
+  });
+
+  reciterSearch.addEventListener('input', () => {
+    const q = normAr(reciterSearch.value);
+    reciterItems.forEach(({ el, key }) => {
+      el.style.display = (!q || key.includes(q)) ? '' : 'none';
+    });
   });
 
   reciterBtn.addEventListener('click', (e) => {
