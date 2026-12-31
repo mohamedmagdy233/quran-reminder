@@ -580,10 +580,12 @@ def run(test_callback=None):
                     rbus.connect("message::error", self.on_radio_error)
                     rbus.connect("message::eos", self.on_radio_error)
 
+            GLib.set_prgname("quran-reminder")
             self.window = Gtk.Window(title="آية من القرآن")
             icon_path = Path(__file__).resolve().parent / "assets" / "icon.png"
             if icon_path.exists():
                 try:
+                    Gtk.Window.set_default_icon_from_file(str(icon_path))
                     self.window.set_icon_from_file(str(icon_path))
                 except Exception:
                     pass
