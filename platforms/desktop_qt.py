@@ -344,7 +344,6 @@ def run_qt():
                 Qt.WindowType.FramelessWindowHint
                 | Qt.WindowType.WindowStaysOnTopHint
                 | Qt.WindowType.Tool
-                | Qt.WindowType.WindowDoesNotAcceptFocus
             )
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
             self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
@@ -533,12 +532,14 @@ def run_qt():
             self.reciter_menu.setMaximumHeight(310)
             self.reciter_search = QLineEdit()
             self.reciter_search.setPlaceholderText("ابحث عن قارئ...")
+            self.reciter_search.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             self.reciter_search.setStyleSheet(
                 "background: #050607; color: #f5f7f8; border: 1px solid rgba(255,255,255,0.14); "
                 "border-radius: 8px; padding: 6px 10px; margin: 4px 6px; font-family: 'Alexandria', sans-serif; font-size: 12px;"
             )
             search_action = QWidgetAction(self.reciter_menu)
             search_action.setDefaultWidget(self.reciter_search)
+            self.reciter_search_action = search_action
             self.reciter_menu.addAction(search_action)
             self.reciter_actions = []
             for code, label_text in RECITERS:
@@ -546,7 +547,7 @@ def run_qt():
                 action.triggered.connect(lambda _checked=False, c=code, l=label_text: self.select_reciter(c, l))
                 self.reciter_actions.append((action, normalize_ar(label_text)))
             self.reciter_search.textChanged.connect(self._filter_reciters)
-            self.reciter_menu.aboutToShow.connect(lambda: (self.reciter_search.clear(), self._filter_reciters("")))
+            self.reciter_menu.aboutToShow.connect(self._on_reciter_menu_show)
             self.reciter_btn.setMenu(self.reciter_menu)
 
             self.play_btn = QPushButton("▶")
@@ -774,6 +775,13 @@ def run_qt():
             action.setDefaultWidget(container)
             menu.addAction(action)
             self.settings_menu = menu
+            self.settings_menu.aboutToShow.connect(
+                lambda: (
+                    self.activateWindow(),
+                    self.settings_menu.activateWindow(),
+                    QTimer.singleShot(0, lambda: self.hours_input.setFocus(Qt.FocusReason.PopupFocusReason)),
+                )
+            )
             self.settings_btn.setMenu(menu)
 
         def manual_check_update(self):
@@ -1038,6 +1046,14 @@ def run_qt():
             self.tafsir_btn.style().polish(self.tafsir_btn)
             self.center()
 
+        def _on_reciter_menu_show(self):
+            self.reciter_search.clear()
+            self._filter_reciters("")
+            self.activateWindow()
+            self.reciter_menu.activateWindow()
+            self.reciter_menu.setActiveAction(self.reciter_search_action)
+            QTimer.singleShot(0, lambda: self.reciter_search.setFocus(Qt.FocusReason.PopupFocusReason))
+
         def _filter_reciters(self, query):
             q = normalize_ar(query)
             for action, norm_name in self.reciter_actions:
@@ -1286,9 +1302,16 @@ def run_qt():
             self.radio_btn.setStyleSheet("")
             self.radio_btn.setToolTip("إذاعة القرآن الكريم (تحتاج إنترنت)")
 
-        def _on_radio_error(self, *_):
+        def _on_radio_error(self, *args):
             if not self.radio_active_id or not self.radio_active_url:
                 return
+            try:
+                log_path = STATE.with_name("audio.log")
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                with open(log_path, "a", encoding="utf-8") as lf:
+                    lf.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} radio={self.radio_active_id} err={args!r}\n")
+            except OSError:
+                pass
             QTimer.singleShot(3000, lambda: self.radio_player.play() if self.radio_active_id else None)
 
         def toggle_audio(self):
