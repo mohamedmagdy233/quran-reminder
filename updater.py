@@ -58,21 +58,26 @@ def evaluate_release(release_data, local_info, system=None):
 
     remote_sha = extract_build_sha(release_data.get("body", ""))
     local_sha = str(local_info.get("sha", "")).strip()
-    remote_dt = _parse_iso(release_data.get("published_at") or release_data.get("created_at"))
+    remote_dt = _parse_iso(
+        release_data.get("updated_at")
+        or release_data.get("published_at")
+        or release_data.get("created_at")
+    )
     local_dt = _parse_iso(local_info.get("built_at"))
 
     # Avoid false positives when running without build_info.json in dev
     if not local_sha and not local_dt:
         return None
 
-    if remote_sha and local_sha and remote_sha == local_sha:
-        return None
-
-    if remote_dt and local_dt:
-        # Must be meaningfully newer (> 120s) to avoid flagging the exact same build
+    # Primary source of truth: compare commit SHAs embedded in build_info.json & release body
+    if remote_sha and local_sha:
+        if remote_sha == local_sha:
+            return None
+        # Different SHA means a new build was published (even when reusing the 'latest' tag!)
+    elif remote_dt and local_dt:
         if (remote_dt - local_dt).total_seconds() <= 120:
             return None
-    elif not (remote_sha and local_sha and remote_sha != local_sha):
+    else:
         return None
 
     download_url = ""
@@ -97,11 +102,13 @@ def check_for_update(bundle_root, timeout=6):
     """Network-safe check. Returns update dict or None."""
     try:
         local_info = load_local_build(bundle_root)
+        url = f"{LATEST_API_URL}?_={int(datetime.now(timezone.utc).timestamp())}"
         req = urllib.request.Request(
-            LATEST_API_URL,
+            url,
             headers={
                 "User-Agent": "quran-reminder-updater/1.0",
                 "Accept": "application/vnd.github+json",
+                "Cache-Control": "no-cache",
             },
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:

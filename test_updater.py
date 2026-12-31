@@ -27,9 +27,19 @@ class UpdaterTests(unittest.TestCase):
         local = {"sha": "bbbbbbb", "built_at": "2026-12-31T11:00:00Z"}
         self.assertIsNone(evaluate_release(self._release(sha="bbbbbbb"), local, system="Linux"))
 
-    def test_within_grace_window_no_update(self):
-        local = {"sha": "aaaaaaa", "built_at": "2026-12-31T11:59:00Z"}
-        self.assertIsNone(evaluate_release(self._release(sha="bbbbbbb", published="2026-12-31T12:00:00Z"), local, system="Windows"))
+    def test_within_grace_window_no_update_when_no_sha(self):
+        local = {"built_at": "2026-12-31T11:59:00Z"}
+        rel = self._release(sha="", published="2026-12-31T12:00:00Z")
+        rel["body"] = "no sha"
+        self.assertIsNone(evaluate_release(rel, local, system="Windows"))
+
+    def test_reused_latest_tag_old_published_at_still_detects_new_sha(self):
+        # Exact real-world bug: GitHub keeps original published_at when updating 'latest' tag!
+        local = {"sha": "aaaaaaa", "built_at": "2026-12-31T08:00:00Z"}
+        rel = self._release(sha="bbbbbbb", published="2026-12-30T11:48:26Z")
+        update = evaluate_release(rel, local, system="Windows")
+        self.assertIsNotNone(update)
+        self.assertEqual(update["sha"], "bbbbbbb")
 
     def test_newer_release_detected_per_os(self):
         local = {"sha": "aaaaaaa", "built_at": "2026-12-31T10:00:00Z"}
