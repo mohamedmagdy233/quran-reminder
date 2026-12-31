@@ -281,21 +281,24 @@
     document.getElementById('detected-note').innerHTML = `تم التعرف على نظامك: <strong>${os === 'windows' ? 'Windows' : os === 'macos' ? 'macOS' : 'Linux'}</strong>`;
   }
 
-  // Always sync with the latest GitHub Release built by GitHub Actions
-  fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
+  // Always sync with the latest GitHub Release built by GitHub Actions (bypass cache)
+  fetch(`https://api.github.com/repos/${REPO}/releases/latest?_=${Date.now()}`, { cache: 'no-store' })
     .then(r => r.ok ? r.json() : null)
     .then(release => {
       if (!release || !release.tag_name) return;
       const dateStr = release.published_at ? new Date(release.published_at).toLocaleDateString('ar-EG') : '';
+      const shaMatch = (release.body || '').match(/build_sha:\s*([0-9a-f]{7,40})/);
+      const stamp = shaMatch ? shaMatch[1].slice(0, 7) : (release.published_at || Date.now());
       document.getElementById('release-meta').textContent = `أحدث إصدار: ${release.tag_name}${dateStr ? ' · ' + dateStr : ''} — مثبّت مباشر بدون ZIP`;
 
       if (Array.isArray(release.assets)) {
         for (const [key, info] of Object.entries(ASSETS)) {
           const match = release.assets.find(a => a.name === info.file);
           if (match && match.browser_download_url) {
-            document.getElementById(info.btn).href = match.browser_download_url;
+            const freshUrl = `${match.browser_download_url}?v=${encodeURIComponent(stamp)}`;
+            document.getElementById(info.btn).href = freshUrl;
             if (os === key) {
-              document.getElementById('primary-dl').href = match.browser_download_url;
+              document.getElementById('primary-dl').href = freshUrl;
             }
           }
         }
