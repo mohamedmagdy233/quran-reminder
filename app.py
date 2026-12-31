@@ -1105,9 +1105,23 @@ def run(test_callback=None):
             pill.set_name("radio-mini")
             self.mini_pill = pill
 
-            # Collapsed Messenger-style bubble icon
-            self.mini_bubble_icon = make_svg_image(IconButton.ICONS["radio"][0], color="#10b981", size=20, stroke_width=1.9)
-            self.mini_bubble_icon.set_no_show_all(True)
+            # Collapsed Messenger-style bubble icon (clickable + draggable)
+            self.mini_bubble_btn = Gtk.Button()
+            self.mini_bubble_btn.get_style_context().add_class("mini-btn")
+            self.mini_bubble_btn.set_tooltip_text("اضغط لفتح تحكم الإذاعة · اسحب للتحريك")
+            self.mini_bubble_btn.set_size_request(34, 34)
+            self.mini_bubble_btn.add(make_svg_image(IconButton.ICONS["radio"][0], color="#10b981", size=20, stroke_width=1.9))
+            self._enable_pointer_cursor(self.mini_bubble_btn)
+            self.mini_bubble_btn.add_events(
+                Gdk.EventMask.BUTTON_PRESS_MASK
+                | Gdk.EventMask.BUTTON_RELEASE_MASK
+                | Gdk.EventMask.POINTER_MOTION_MASK
+            )
+            self.mini_bubble_btn.connect("button-press-event", self._on_mini_press)
+            self.mini_bubble_btn.connect("motion-notify-event", self._on_mini_motion)
+            self.mini_bubble_btn.connect("button-release-event", self._on_mini_release)
+            self.mini_bubble_btn.connect("clicked", lambda *_: self._set_radio_collapsed(False) if not self._mini_dragged else None)
+            self.mini_bubble_icon = self.mini_bubble_btn
 
             # Expanded compact controls
             self.mini_controls = Gtk.Box(spacing=5)
@@ -1157,13 +1171,15 @@ def run(test_callback=None):
             ctx = self.mini_pill.get_style_context()
             if collapsed:
                 self.mini_controls.hide()
-                self.mini_bubble_icon.show()
+                self.mini_bubble_icon.show_all()
                 ctx.add_class("bubble")
-                self.radio_mini.resize(40, 40)
+                self.radio_mini.set_size_request(46, 46)
+                self.radio_mini.resize(46, 46)
             else:
                 self.mini_bubble_icon.hide()
                 self.mini_controls.show_all()
                 ctx.remove_class("bubble")
+                self.radio_mini.set_size_request(-1, -1)
                 self.radio_mini.resize(1, 1)
 
         def _on_mini_press(self, _widget, event):
