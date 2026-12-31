@@ -197,15 +197,20 @@ jobs:
             TARGET_USER="$(id -nu "$PKEXEC_UID" 2>/dev/null || true)"
           fi
           if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
+            TARGET_UID="$(id -u "$TARGET_USER" 2>/dev/null || true)"
             USER_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+            if [ -n "$TARGET_UID" ] && [ -S "/run/user/$TARGET_UID/bus" ]; then
+              su - "$TARGET_USER" -c "XDG_RUNTIME_DIR=/run/user/$TARGET_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$TARGET_UID/bus systemctl --user disable --now jisr-quran.service" >/dev/null 2>&1 || true
+              su - "$TARGET_USER" -c "XDG_RUNTIME_DIR=/run/user/$TARGET_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$TARGET_UID/bus systemctl --user daemon-reload" >/dev/null 2>&1 || true
+            fi
             if [ -n "$USER_HOME" ]; then
               rm -f "$USER_HOME/.config/autostart/jisr-quran.desktop" \
                     "$USER_HOME/.config/systemd/user/jisr-quran.service" \
                     "$USER_HOME/.local/bin/jisr-quran"
             fi
           fi
-          pkill -f "/opt/quran-reminder/app.py" 2>/dev/null || true
-          pkill -f "quran-reminder/app.py" 2>/dev/null || true
+          pkill -f "/opt/[q]uran-reminder/app.py" 2>/dev/null || true
+          pkill -f "[q]uran-reminder/app.py" 2>/dev/null || true
           exit 0
           EOF
           chmod 755 "$PKG/DEBIAN/preinst"

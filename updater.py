@@ -139,14 +139,20 @@ def download_and_install(update_info, on_error=None):
             )
             return True
         if system == "Linux":
-            # pkexec asks for password once and cleanly updates the .deb package
-            res = subprocess.run(["pkexec", "dpkg", "-i", str(target)], check=False)
-            if res.returncode == 0:
-                subprocess.Popen(["quran-reminder", "--run"], close_fds=True)
-                return True
-            if on_error:
-                on_error("تم إلغاء التحديث")
-            return False
+            # Run detached so preinst pkill never kills the updater before relaunching the new version
+            cmd = (
+                'if pkexec dpkg -i "$1"; then '
+                'exec /usr/bin/quran-reminder --run; '
+                'fi'
+            )
+            subprocess.Popen(
+                ["sh", "-c", cmd, "_", str(target)],
+                start_new_session=True,
+                close_fds=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return True
         if system == "Darwin":
             subprocess.Popen(["open", str(target)], close_fds=True)
             return True
