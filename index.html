@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
-<link rel="stylesheet" href="styles.css?v=20261231-7">
+<link rel="stylesheet" href="styles.css?v=20261231-8">
 </head>
 <body>
 
@@ -127,6 +127,14 @@
           <button class="app-icon-btn" id="demo-refresh-btn" type="button" title="تحقق من وجود تحديث">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
           </button>
+          <div class="app-radio-wrap">
+            <button class="app-icon-btn" id="demo-radio-btn" type="button" title="إذاعة القرآن الكريم (تحتاج إنترنت)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+            </button>
+            <div class="app-radio-menu" id="demo-radio-menu">
+              <small>إذاعة القرآن الكريم · تحتاج إنترنت</small>
+            </div>
+          </div>
         </div>
 
         <div class="app-dock-group">
@@ -549,9 +557,69 @@
     }, 900);
   });
 
+  const DEMO_RADIO = [
+    ['cairo', 'إذاعة القاهرة', 'https://stream.radiojar.com/8s5u5tpdtwzuv'],
+    ['saudi', 'إذاعة السعودية', 'https://stream.radiojar.com/0tpy1h0kxtzuv'],
+    ['minshawi', 'قرآن متواصل — المنشاوي', 'https://backup.qurango.net/radio/mohammed_siddiq_alminshawi'],
+    ['husary', 'قرآن متواصل — الحصري', 'https://backup.qurango.net/radio/mahmoud_khalil_alhussary'],
+    ['banna', 'قرآن متواصل — محمود البنا', 'https://backup.qurango.net/radio/mahmoud_ali__albanna'],
+    ['abdulbasit', 'قرآن متواصل — عبد الباسط', 'https://backup.qurango.net/radio/abdulbasit_abdulsamad'],
+    ['alafasy', 'قرآن متواصل — العفاسي', 'https://backup.qurango.net/radio/mishary_alafasi'],
+    ['qatami', 'قرآن متواصل — القطامي', 'https://backup.qurango.net/radio/nasser_alqatami'],
+    ['alijaber', 'قرآن متواصل — علي جابر', 'https://backup.qurango.net/radio/ali_jaber'],
+    ['dosari', 'قرآن متواصل — الدوسري', 'https://backup.qurango.net/radio/yasser_aldosari'],
+  ];
+  const radioBtn = document.getElementById('demo-radio-btn');
+  const radioMenu = document.getElementById('demo-radio-menu');
+  const radioAudio = new Audio();
+  radioAudio.preload = 'none';
+  let activeRadioId = null;
+
+  const radioStopBtn = document.createElement('button');
+  radioStopBtn.type = 'button';
+  radioStopBtn.textContent = 'إيقاف الإذاعة';
+  radioStopBtn.style.display = 'none';
+  radioStopBtn.addEventListener('click', () => {
+    radioAudio.pause();
+    radioAudio.src = '';
+    activeRadioId = null;
+    radioBtn.classList.remove('active');
+    radioStopBtn.style.display = 'none';
+    radioMenu.querySelectorAll('button').forEach(x => x.classList.remove('selected'));
+    radioMenu.classList.remove('open');
+  });
+  radioMenu.appendChild(radioStopBtn);
+
+  DEMO_RADIO.forEach(([id, label, url]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      stopAudio();
+      activeRadioId = id;
+      radioAudio.src = url;
+      radioAudio.play().catch(() => showToast('تعذّر تشغيل الإذاعة — تأكد من الإنترنت'));
+      radioBtn.classList.add('active');
+      radioStopBtn.style.display = '';
+      radioMenu.querySelectorAll('button').forEach(x => x.classList.remove('selected'));
+      b.classList.add('selected');
+      radioMenu.classList.remove('open');
+      showToast(`جاري تشغيل: ${label} (تحتاج إنترنت)`);
+    });
+    radioMenu.appendChild(b);
+  });
+
+  radioBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    reciterMenu.classList.remove('open');
+    settingsMenu.classList.remove('open');
+    radioMenu.classList.toggle('open');
+  });
+
   document.addEventListener('click', () => {
     reciterMenu.classList.remove('open');
     settingsMenu.classList.remove('open');
+    radioMenu.classList.remove('open');
   });
 
   // Persistent Dark / Light mode toggle (default: dark)

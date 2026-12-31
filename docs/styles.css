@@ -508,6 +508,41 @@
   .app-settings-row button:hover { background: #10b981; }
   .app-settings-menu small { font-size: 10.5px; color: #7c8791; }
 
+  .app-radio-wrap { position: relative; }
+  .app-radio-menu {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    background: #0d0f11;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 13px;
+    padding: 6px;
+    min-width: 215px;
+    max-height: 260px;
+    overflow-y: auto;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.9);
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+    z-index: 20;
+    direction: rtl;
+  }
+  .app-radio-menu.open { display: flex; }
+  .app-radio-menu small { font-size: 10.5px; color: #7c8791; padding: 4px 10px 6px; text-align: center; }
+  .app-radio-menu button {
+    background: transparent;
+    border: none;
+    color: #cbd5e1;
+    font-family: 'Alexandria', sans-serif;
+    font-size: 12px;
+    text-align: right;
+    padding: 7px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .app-radio-menu button:hover { background: rgba(16, 185, 129, 0.14); color: #10b981; }
+  .app-radio-menu button.selected { background: rgba(16, 185, 129, 0.18); color: #10b981; font-weight: 600; }
+
   .app-progress-bar {
     height: 3px;
     margin: 0 -36px;

@@ -64,6 +64,19 @@ EVERYAYAH_RECITERS = {
     "ar.hanirifai": "Hani_Rifai_192kbps",
 }
 
+RADIO_STATIONS = [
+    ("cairo", "إذاعة القاهرة", "https://stream.radiojar.com/8s5u5tpdtwzuv"),
+    ("saudi", "إذاعة السعودية", "https://stream.radiojar.com/0tpy1h0kxtzuv"),
+    ("minshawi", "قرآن متواصل — المنشاوي", "https://backup.qurango.net/radio/mohammed_siddiq_alminshawi"),
+    ("husary", "قرآن متواصل — الحصري", "https://backup.qurango.net/radio/mahmoud_khalil_alhussary"),
+    ("banna", "قرآن متواصل — محمود البنا", "https://backup.qurango.net/radio/mahmoud_ali__albanna"),
+    ("abdulbasit", "قرآن متواصل — عبد الباسط", "https://backup.qurango.net/radio/abdulbasit_abdulsamad"),
+    ("alafasy", "قرآن متواصل — العفاسي", "https://backup.qurango.net/radio/mishary_alafasi"),
+    ("qatami", "قرآن متواصل — القطامي", "https://backup.qurango.net/radio/nasser_alqatami"),
+    ("alijaber", "قرآن متواصل — علي جابر", "https://backup.qurango.net/radio/ali_jaber"),
+    ("dosari", "قرآن متواصل — الدوسري", "https://backup.qurango.net/radio/yasser_aldosari"),
+]
+
 
 def build_audio_url(reciter, verse):
     if reciter in EVERYAYAH_RECITERS:
@@ -476,6 +489,9 @@ def run(test_callback=None):
             self.playing = False
             self.audio_token = 0
             self.player = None
+            self.radio_player = None
+            self.radio_active_id = None
+            self.radio_reconnect_timer = None
             if Gst is not None:
                 self.player = Gst.ElementFactory.make("playbin", "quran-audio")
                 if self.player:
@@ -483,6 +499,15 @@ def run(test_callback=None):
                     bus.add_signal_watch()
                     bus.connect("message::eos", self.on_audio_end)
                     bus.connect("message::error", self.on_audio_end)
+                self.radio_player = Gst.ElementFactory.make("playbin", "quran-radio")
+                if self.radio_player:
+                    # Buffer ~6s / 1.5MB ahead for smooth uninterrupted live playback
+                    self.radio_player.set_property("buffer-duration", 6_000_000_000)
+                    self.radio_player.set_property("buffer-size", 1_572_864)
+                    rbus = self.radio_player.get_bus()
+                    rbus.add_signal_watch()
+                    rbus.connect("message::error", self.on_radio_error)
+                    rbus.connect("message::eos", self.on_radio_error)
 
             self.window = Gtk.Window(title="آية من القرآن")
             icon_path = Path(__file__).resolve().parent / "assets" / "icon.png"
@@ -650,6 +675,14 @@ def run(test_callback=None):
             self.check_update_btn = IconButton("refresh", "تحقق من وجود تحديث", color="#a8b0b8", size=16)
             self.check_update_btn.connect("clicked", self.manual_check_update)
             left_group.pack_start(self.check_update_btn, False, False, 0)
+
+            self.radio_button = Gtk.MenuButton()
+            self.radio_button.get_style_context().add_class("icon-action")
+            self.radio_button.set_tooltip_text("إذاعة القرآن الكريم (تحتاج إنترنت)")
+            self._enable_pointer_cursor(self.radio_button)
+            self.radio_button.add(make_svg_image(IconButton.ICONS["radio"][0], color="#a8b0b8", size=17, stroke_width=1.7))
+            self._build_radio_popover()
+            left_group.pack_start(self.radio_button, False, False, 0)
             self._checking_update = False
             self.status_popover = Gtk.Popover.new(self.check_update_btn)
             self.status_popover.set_position(Gtk.PositionType.TOP)
@@ -942,6 +975,94 @@ def run(test_callback=None):
             self.interval_hint.set_text("")
             self.settings_popover.popdown()
 
+        def _build_radio_popover(self):
+            self.radio_popover = Gtk.Popover.new(self.radio_button)
+            self.radio_popover.set_position(Gtk.PositionType.TOP)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            box.set_margin_top(8)
+            box.set_margin_bottom(8)
+            box.set_margin_start(8)
+            box.set_margin_end(8)
+
+            note = Gtk.Label(label="إذاعة القرآن الكريم · تحتاج إنترنت")
+            note.get_style_context().add_class("interval-hint")
+            box.pack_start(note, False, False, 2)
+
+            self.radio_stop_btn = Gtk.Button(label="إيقاف الإذاعة")
+            self.radio_stop_btn.get_style_context().add_class("reciter-item")
+            self._enable_pointer_cursor(self.radio_stop_btn)
+            self.radio_stop_btn.connect("clicked", lambda *_: self.stop_radio())
+            self.radio_stop_btn.set_no_show_all(True)
+            box.pack_start(self.radio_stop_btn, False, False, 0)
+
+            self.radio_item_buttons = {}
+            for sid, slabel, surl in RADIO_STATIONS:
+                btn = Gtk.Button()
+                btn.get_style_context().add_class("reciter-item")
+                self._enable_pointer_cursor(btn)
+                lbl = Gtk.Label(label=slabel)
+                lbl.set_xalign(1.0)
+                btn.add(lbl)
+                btn.connect("clicked", lambda _b, i=sid, l=slabel, u=surl: self.start_radio(i, l, u))
+                box.pack_start(btn, False, False, 0)
+                self.radio_item_buttons[sid] = btn
+
+            box.show_all()
+            self.radio_popover.add(box)
+            self.radio_button.set_popover(self.radio_popover)
+
+        def start_radio(self, station_id, label_text, url):
+            self.radio_popover.popdown()
+            if not self.radio_player or Gst is None:
+                return
+            self.stop_audio()
+            if self.radio_reconnect_timer:
+                GLib.source_remove(self.radio_reconnect_timer)
+                self.radio_reconnect_timer = None
+            self.radio_active_id = station_id
+            self.radio_active_url = url
+            self.radio_player.set_state(Gst.State.NULL)
+            self.radio_player.set_property("uri", url)
+            self.radio_player.set_state(Gst.State.PLAYING)
+            self.radio_button.get_style_context().add_class("icon-active")
+            self.radio_stop_btn.show()
+            for sid, btn in self.radio_item_buttons.items():
+                ctx = btn.get_style_context()
+                ctx.add_class("selected") if sid == station_id else ctx.remove_class("selected")
+            self.status_popover_label.set_text(f"جاري تشغيل: {label_text} (تحتاج إنترنت)")
+            self.status_popover_label.show()
+            self.status_popover.popup()
+            GLib.timeout_add(2400, self._hide_up_to_date_pill)
+
+        def stop_radio(self):
+            self.radio_popover.popdown()
+            self.radio_active_id = None
+            if self.radio_reconnect_timer:
+                GLib.source_remove(self.radio_reconnect_timer)
+                self.radio_reconnect_timer = None
+            if self.radio_player and Gst is not None:
+                self.radio_player.set_state(Gst.State.NULL)
+            self.radio_button.get_style_context().remove_class("icon-active")
+            self.radio_stop_btn.hide()
+            for btn in self.radio_item_buttons.values():
+                btn.get_style_context().remove_class("selected")
+
+        def on_radio_error(self, *_):
+            if not self.radio_active_id or not getattr(self, "radio_active_url", None):
+                return
+            if self.radio_reconnect_timer:
+                return
+
+            def reconnect():
+                self.radio_reconnect_timer = None
+                if self.radio_active_id and self.radio_player and Gst is not None:
+                    self.radio_player.set_state(Gst.State.NULL)
+                    self.radio_player.set_property("uri", self.radio_active_url)
+                    self.radio_player.set_state(Gst.State.PLAYING)
+                return False
+
+            self.radio_reconnect_timer = GLib.timeout_add_seconds(3, reconnect)
+
         def _apply_theme(self):
             is_light = self.theme == "light"
             ctx = self.card.get_style_context()
@@ -1120,6 +1241,8 @@ def run(test_callback=None):
             if self.playing:
                 self.stop_audio()
                 return
+            if self.radio_active_id:
+                self.stop_radio()
             if not self.player or Gst is None:
                 return
             reciter = self.selected_reciter or "ar.minshawi"
@@ -1277,6 +1400,7 @@ def run(test_callback=None):
 
         def shutdown(self):
             self.stop_audio()
+            self.stop_radio()
             write_json(STATUS, {"running": False, "visible": False})
             Gtk.main_quit()
             return False

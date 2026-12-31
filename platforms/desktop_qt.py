@@ -65,6 +65,19 @@ EVERYAYAH_RECITERS = {
     "ar.hanirifai": "Hani_Rifai_192kbps",
 }
 
+RADIO_STATIONS = [
+    ("cairo", "إذاعة القاهرة", "https://stream.radiojar.com/8s5u5tpdtwzuv"),
+    ("saudi", "إذاعة السعودية", "https://stream.radiojar.com/0tpy1h0kxtzuv"),
+    ("minshawi", "قرآن متواصل — المنشاوي", "https://backup.qurango.net/radio/mohammed_siddiq_alminshawi"),
+    ("husary", "قرآن متواصل — الحصري", "https://backup.qurango.net/radio/mahmoud_khalil_alhussary"),
+    ("banna", "قرآن متواصل — محمود البنا", "https://backup.qurango.net/radio/mahmoud_ali__albanna"),
+    ("abdulbasit", "قرآن متواصل — عبد الباسط", "https://backup.qurango.net/radio/abdulbasit_abdulsamad"),
+    ("alafasy", "قرآن متواصل — العفاسي", "https://backup.qurango.net/radio/mishary_alafasi"),
+    ("qatami", "قرآن متواصل — القطامي", "https://backup.qurango.net/radio/nasser_alqatami"),
+    ("alijaber", "قرآن متواصل — علي جابر", "https://backup.qurango.net/radio/ali_jaber"),
+    ("dosari", "قرآن متواصل — الدوسري", "https://backup.qurango.net/radio/yasser_aldosari"),
+]
+
 
 def build_audio_url(reciter, verse):
     if reciter in EVERYAYAH_RECITERS:
@@ -222,6 +235,14 @@ def run_qt():
             self.player = QMediaPlayer()
             self.player.setAudioOutput(self.audio_output)
             self.player.mediaStatusChanged.connect(self._on_media_status)
+
+            self.radio_audio_output = QAudioOutput()
+            self.radio_audio_output.setVolume(1.0)
+            self.radio_player = QMediaPlayer()
+            self.radio_player.setAudioOutput(self.radio_audio_output)
+            self.radio_active_id = None
+            self.radio_active_url = None
+            self.radio_player.errorOccurred.connect(self._on_radio_error)
 
             self.setWindowTitle("آية من القرآن")
             if icon_file.exists():
@@ -395,6 +416,13 @@ def run_qt():
             self.check_update_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             self.check_update_btn.clicked.connect(self.manual_check_update)
             dock_layout.addWidget(self.check_update_btn)
+
+            self.radio_btn = QPushButton("◉")
+            self.radio_btn.setObjectName("iconBtn")
+            self.radio_btn.setToolTip("إذاعة القرآن الكريم (تحتاج إنترنت)")
+            self.radio_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self._build_radio_menu()
+            dock_layout.addWidget(self.radio_btn)
             dock_layout.addStretch(1)
 
             self.tafsir_btn = QPushButton("أفهم")
@@ -851,10 +879,49 @@ def run_qt():
             self.play_btn.setProperty("playing", False)
             self.play_btn.style().polish(self.play_btn)
 
+        def _build_radio_menu(self):
+            menu = QMenu(self.radio_btn)
+            note = menu.addAction("إذاعة القرآن الكريم · تحتاج إنترنت")
+            note.setEnabled(False)
+            self.radio_stop_action = menu.addAction("إيقاف الإذاعة")
+            self.radio_stop_action.triggered.connect(self.stop_radio)
+            self.radio_stop_action.setVisible(False)
+            menu.addSeparator()
+            for sid, slabel, surl in RADIO_STATIONS:
+                act = menu.addAction(slabel)
+                act.triggered.connect(lambda _c=False, i=sid, l=slabel, u=surl: self.start_radio(i, l, u))
+            self.radio_menu = menu
+            self.radio_btn.setMenu(menu)
+
+        def start_radio(self, station_id, label_text, url):
+            self.stop_audio()
+            self.radio_active_id = station_id
+            self.radio_active_url = url
+            self.radio_player.setSource(QUrl(url))
+            self.radio_player.play()
+            self.radio_stop_action.setVisible(True)
+            self.radio_btn.setStyleSheet("font-size: 16px; min-width: 36px; color: #10b981;")
+            self.radio_btn.setToolTip(f"شغّال: {label_text}")
+
+        def stop_radio(self):
+            self.radio_active_id = None
+            self.radio_active_url = None
+            self.radio_player.stop()
+            self.radio_stop_action.setVisible(False)
+            self.radio_btn.setStyleSheet("")
+            self.radio_btn.setToolTip("إذاعة القرآن الكريم (تحتاج إنترنت)")
+
+        def _on_radio_error(self, *_):
+            if not self.radio_active_id or not self.radio_active_url:
+                return
+            QTimer.singleShot(3000, lambda: self.radio_player.play() if self.radio_active_id else None)
+
         def toggle_audio(self):
             if self.playing:
                 self.stop_audio()
                 return
+            if self.radio_active_id:
+                self.stop_radio()
             reciter = self.selected_reciter or "ar.minshawi"
             number = self.progress.number
             cache_path = AUDIO_CACHE / reciter / f"{number}.mp3"
