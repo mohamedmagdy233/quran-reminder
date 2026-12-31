@@ -238,17 +238,17 @@ def run(test_callback=None):
         .stat-overall { font-size: 12px; font-weight: 400; color: #5c656e; }
         button.update-btn {
             background-image: none;
-            background-color: rgba(61, 255, 139, 0.12);
-            border: 1px solid rgba(61, 255, 139, 0.38);
+            background-color: rgba(61, 255, 139, 0.16);
+            border: 1.5px solid #3DFF8B;
             border-radius: 999px;
-            padding: 5px 16px;
-            min-height: 28px;
+            padding: 6px 18px;
+            min-height: 30px;
         }
         button.update-btn label {
             color: #3DFF8B;
             font-family: 'Alexandria', 'Noto Sans Arabic';
-            font-size: 12px;
-            font-weight: 500;
+            font-size: 12.5px;
+            font-weight: 600;
         }
         button.update-btn:hover {
             background-image: none;
@@ -654,7 +654,7 @@ def run(test_callback=None):
 
             # Optional Update Pill (shown only when a newer GitHub Release exists)
             self.pending_update = None
-            self.update_button = Gtk.Button(label="يتوفر تحديث جديد — اضغط للتحديث")
+            self.update_button = Gtk.Button(label="يوجد تحديث جديد — اضغط للتحديث ↻")
             self.update_button.get_style_context().add_class("update-btn")
             self.update_button.set_halign(Gtk.Align.CENTER)
             self.update_button.set_no_show_all(True)
@@ -860,7 +860,13 @@ def run(test_callback=None):
             self._start_update_check()
             return True
 
-        def _start_update_check(self):
+        def _start_update_check(self, force=False):
+            now = time.monotonic()
+            last = getattr(self, "_last_update_check", 0.0)
+            if not force and last and (now - last) < 15.0:
+                return False
+            self._last_update_check = now
+
             def worker():
                 info = check_for_update(Path(__file__).resolve().parent)
                 if info:
@@ -873,7 +879,7 @@ def run(test_callback=None):
             already_same = self.pending_update and self.pending_update.get("sha") == info.get("sha")
             self.pending_update = info
             self.update_button.set_sensitive(True)
-            self.update_button.set_label("يتوفر تحديث جديد — حدّث الآن")
+            self.update_button.set_label("يوجد تحديث جديد — اضغط للتحديث ↻")
             self.update_button.show()
             if not already_same:
                 try:
@@ -1638,6 +1644,7 @@ def run(test_callback=None):
             self.animate(True)
             self.persist()
             self.status()
+            self._start_update_check()
             return False
 
         def hide(self, delay_seconds=None):

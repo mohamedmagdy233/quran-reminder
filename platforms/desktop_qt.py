@@ -356,7 +356,7 @@ def run_qt():
             card_layout.addWidget(self.milestone_label, alignment=Qt.AlignmentFlag.AlignCenter)
 
             # Optional Update Pill
-            self.update_btn = QPushButton("يتوفر تحديث جديد — اضغط للتحديث")
+            self.update_btn = QPushButton("يوجد تحديث جديد — اضغط للتحديث ↻")
             self.update_btn.setObjectName("updateBtn")
             self.update_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             self.update_btn.clicked.connect(self.on_update_clicked)
@@ -622,7 +622,13 @@ def run_qt():
             self.update_timer.timeout.connect(self._start_update_check)
             self.update_timer.start(1800 * 1000)
 
-        def _start_update_check(self):
+        def _start_update_check(self, force=False):
+            now = time.monotonic()
+            last = getattr(self, "_last_update_check", 0.0)
+            if not force and last and (now - last) < 15.0:
+                return
+            self._last_update_check = now
+
             def worker():
                 info = check_for_update(ROOT)
                 if info:
@@ -634,7 +640,7 @@ def run_qt():
             already_same = self.pending_update and self.pending_update.get("sha") == info.get("sha")
             self.pending_update = info
             self.update_btn.setEnabled(True)
-            self.update_btn.setText("يتوفر تحديث جديد — حدّث الآن")
+            self.update_btn.setText("يوجد تحديث جديد — اضغط للتحديث ↻")
             self.update_btn.show()
             self.center()
             if not already_same and not self.isVisible():
@@ -869,6 +875,7 @@ def run_qt():
             self.persist()
             self.radio_mini.hide()
             self.show()
+            self._start_update_check()
 
         def confirm_reading(self):
             self.stop_audio()
