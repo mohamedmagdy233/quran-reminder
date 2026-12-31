@@ -189,6 +189,27 @@ jobs:
           Description: Calm offline Quran desktop reminder with daily goal, tafsir, and cached audio
           EOF
 
+          cat > "$PKG/DEBIAN/preinst" << 'EOF'
+          #!/bin/sh
+          # Clean up any legacy manual install.py autostart/service without touching user progress/config/cache
+          TARGET_USER="${SUDO_USER:-}"
+          if [ -z "$TARGET_USER" ] && [ -n "${PKEXEC_UID:-}" ]; then
+            TARGET_USER="$(id -nu "$PKEXEC_UID" 2>/dev/null || true)"
+          fi
+          if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
+            USER_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+            if [ -n "$USER_HOME" ]; then
+              rm -f "$USER_HOME/.config/autostart/jisr-quran.desktop" \
+                    "$USER_HOME/.config/systemd/user/jisr-quran.service" \
+                    "$USER_HOME/.local/bin/jisr-quran"
+            fi
+          fi
+          pkill -f "/opt/quran-reminder/app.py" 2>/dev/null || true
+          pkill -f "quran-reminder/app.py" 2>/dev/null || true
+          exit 0
+          EOF
+          chmod 755 "$PKG/DEBIAN/preinst"
+
           cat > "$PKG/DEBIAN/postinst" << 'EOF'
           #!/bin/sh
           command -v fc-cache >/dev/null 2>&1 && fc-cache -f /usr/share/fonts/truetype/quran-reminder || true

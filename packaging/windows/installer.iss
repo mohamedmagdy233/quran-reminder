@@ -23,6 +23,20 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
+CloseApplications=yes
+CloseApplicationsFilter=QuranReminder.exe
+
+[InstallDelete]
+Type: files; Name: "{userstartup}\quran-reminder.vbs"
+
+[Code]
+function InitializeSetup(): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Exec('taskkill.exe', '/F /IM QuranReminder.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := True;
+end;
 
 [Files]
 Source: "..\..\dist\QuranReminder\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

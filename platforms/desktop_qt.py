@@ -19,6 +19,7 @@ HOME = Path.home()
 DATA_PATH = ROOT / "data" / "verses.json"
 CONFIG = HOME / ".config" / "jisr-quran" / "config.json"
 STATE = HOME / ".local" / "state" / "jisr-quran" / "state.json"
+STATE_BAK = HOME / ".local" / "state" / "jisr-quran" / "state.json.bak"
 AUDIO_CACHE = HOME / ".cache" / "jisr-quran" / "audio"
 
 RECITERS = [
@@ -117,30 +118,79 @@ def load_config():
     return value
 
 
-def write_json(path, value):
+def _atomic_write_text(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    for attempt in range(5):
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        for attempt in range(6):
+            try:
+                tmp.replace(path)
+                return
+            except PermissionError:
+                if attempt == 5:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
+    except Exception:
         try:
-            tmp.replace(path)
-            return
-        except PermissionError:
-            if attempt == 4:
-                raise
-            time.sleep(0.05)
+            if tmp.exists():
+                tmp.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def write_json(path, value, backup=False):
+    text = json.dumps(value, ensure_ascii=False, indent=2) + "\n"
+    _atomic_write_text(path, text)
+    if backup:
+        bak = path.with_name(f"{path.name}.bak")
+        try:
+            _atomic_write_text(bak, text)
+        except OSError:
+            pass
+
+
+def _read_progress_file(path):
+    raw = path.read_text(encoding="utf-8-sig")
+    if not raw.strip():
+        raise ValueError("Empty state file")
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("State JSON must be an object")
+    return ReadingProgress.from_record(data)
+
+
+def load_state_with_status(state_path=None, backup_path=None):
+    """Return (ReadingProgress, can_persist).
+
+    Never silently wipes an existing unreadable/locked state.json back to ayah 1.
+    Falls back to state.json.bak if state.json is missing, empty, or corrupted.
+    """
+    state_path = state_path or STATE
+    backup_path = backup_path or state_path.with_name(f"{state_path.name}.bak")
+    existed = state_path.exists()
+    if existed:
+        for attempt in range(5):
+            try:
+                return _read_progress_file(state_path), True
+            except (OSError, ValueError):
+                time.sleep(0.05 * (attempt + 1))
+    if backup_path.exists():
+        for attempt in range(3):
+            try:
+                return _read_progress_file(backup_path), True
+            except (OSError, ValueError):
+                time.sleep(0.05)
+    return ReadingProgress(), not existed
 
 
 def load_state():
-    if not STATE.exists():
-        return ReadingProgress()
-    for attempt in range(3):
-        try:
-            raw = STATE.read_text(encoding="utf-8")
-            return ReadingProgress.from_record(json.loads(raw))
-        except (OSError, ValueError):
-            time.sleep(0.05)
-    return ReadingProgress()
+    progress, _ = load_state_with_status()
+    return progress
 
 
 def normalize_ar(text):
@@ -214,7 +264,7 @@ def run_qt():
     class ReminderWindow(QWidget):
         def __init__(self):
             super().__init__()
-            self.progress = load_state()
+            self.progress, self.state_readable = load_state_with_status()
             self.config = load_config()
             self.selected_reciter = self.config["reciter"]
             self.theme = self.config.get("theme", "dark")
@@ -765,8 +815,11 @@ def run_qt():
             write_json(CONFIG, cfg)
             self._apply_theme()
 
-        def persist(self):
-            write_json(STATE, self.progress.to_record())
+        def persist(self, force=False):
+            if not self.state_readable and not force:
+                return
+            self.state_readable = True
+            write_json(STATE, self.progress.to_record(), backup=True)
 
         def center(self):
             self.adjustSize()
@@ -820,7 +873,7 @@ def run_qt():
         def confirm_reading(self):
             self.stop_audio()
             self.progress.mark_read()
-            self.persist()
+            self.persist(force=True)
             self.refresh()
             self.hide()
             if self.radio_active_id:
@@ -831,7 +884,7 @@ def run_qt():
             self.stop_audio()
             self.progress.mark_read()
             self.progress.advance()
-            self.persist()
+            self.persist(force=True)
             self.tafsir_open = False
             self.tafsir_frame.hide()
             self.tafsir_btn.setProperty("active", False)

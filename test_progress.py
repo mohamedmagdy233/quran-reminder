@@ -1,5 +1,9 @@
+import json
+from pathlib import Path
+import tempfile
 import unittest
 from progress import ReadingProgress, TOTAL_AYAHS
+from platforms.desktop_qt import load_state_with_status, write_json
 
 class ReadingProgressTests(unittest.TestCase):
     def test_old_random_visits_do_not_count_as_reading(self):
@@ -64,6 +68,65 @@ class ReadingProgressTests(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 ReadingProgress.from_record(record)
+
+
+class WindowsStatePersistenceTests(unittest.TestCase):
+    def test_write_json_creates_backup_and_reads_utf8_bom(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "state.json"
+            bak = Path(tmp) / "state.json.bak"
+            record = ReadingProgress(number=42, ayah_read=True, streak=5).to_record()
+            write_json(state, record, backup=True)
+            self.assertTrue(state.exists())
+            self.assertTrue(bak.exists())
+
+            # Simulate UTF-8 BOM saved by a Windows tool
+            state.write_bytes(b"\xef\xbb\xbf" + json.dumps(record).encode("utf-8"))
+            loaded, can_persist = load_state_with_status(state, bak)
+            self.assertTrue(can_persist)
+            self.assertEqual((loaded.number, loaded.ayah_read, loaded.streak), (42, True, 5))
+
+    def test_recovers_from_backup_when_state_is_empty_corrupt_or_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "state.json"
+            bak = Path(tmp) / "state.json.bak"
+            record = ReadingProgress(number=88, ayah_read=False, streak=3).to_record()
+            write_json(state, record, backup=True)
+
+            # Empty (0-byte) state.json after hard shutdown
+            state.write_text("", encoding="utf-8")
+            loaded, can_persist = load_state_with_status(state, bak)
+            self.assertTrue(can_persist)
+            self.assertEqual((loaded.number, loaded.streak), (88, 3))
+
+            # Corrupt JSON state.json
+            state.write_text("{broken", encoding="utf-8")
+            loaded, can_persist = load_state_with_status(state, bak)
+            self.assertTrue(can_persist)
+            self.assertEqual((loaded.number, loaded.streak), (88, 3))
+
+            # Missing state.json with surviving backup
+            state.unlink()
+            loaded, can_persist = load_state_with_status(state, bak)
+            self.assertTrue(can_persist)
+            self.assertEqual((loaded.number, loaded.streak), (88, 3))
+
+    def test_refuses_overwrite_when_existing_state_unreadable_without_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "state.json"
+            bak = Path(tmp) / "state.json.bak"
+            state.write_text("{corrupt", encoding="utf-8")
+            loaded, can_persist = load_state_with_status(state, bak)
+            self.assertEqual(loaded.number, 1)
+            self.assertFalse(can_persist)
+
+    def test_fresh_install_allows_persist(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "state.json"
+            bak = Path(tmp) / "state.json.bak"
+            loaded, can_persist = load_state_with_status(state, bak)
+            self.assertEqual(loaded.number, 1)
+            self.assertTrue(can_persist)
 
 if __name__ == "__main__":
     unittest.main()
