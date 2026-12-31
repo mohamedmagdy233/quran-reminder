@@ -428,11 +428,11 @@ def run(test_callback=None):
             self.tafsir_box.set_margin_start(28)
             self.tafsir_box.set_margin_end(28)
             self.tafsir_box.set_no_show_all(True)
-            tafsir_tag = Gtk.Label(label="أفهم · التفسير الميسّر")
-            tafsir_tag.get_style_context().add_class("tafsir-tag")
+            self.tafsir_tag = Gtk.Label(label="أفهم · التفسير الميسّر")
+            self.tafsir_tag.get_style_context().add_class("tafsir-tag")
             self.tafsir_text = self.label("tafsir-text", Pango.Alignment.CENTER)
             self.tafsir_text.set_max_width_chars(80)
-            self.tafsir_box.pack_start(tafsir_tag, False, False, 0)
+            self.tafsir_box.pack_start(self.tafsir_tag, False, False, 0)
             self.tafsir_box.pack_start(self.tafsir_text, False, False, 0)
             content.pack_start(self.tafsir_box, False, False, 0)
 
@@ -726,7 +726,9 @@ def run(test_callback=None):
         def toggle_tafsir(self, *_):
             self.tafsir_open = not self.tafsir_open
             if self.tafsir_open:
-                self.tafsir_box.show_all()
+                self.tafsir_tag.show()
+                self.tafsir_text.show()
+                self.tafsir_box.show()
                 self.tafsir_button.get_style_context().add_class("icon-active")
                 self.tafsir_button.set_icon("book", color="#10b981")
             else:
