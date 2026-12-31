@@ -23,6 +23,7 @@ AUDIO_CACHE = HOME / ".cache" / "jisr-quran" / "audio"
 RECITERS = [
     ("ar.minshawi", "المنشاوي"),
     ("ar.husary", "الحصري"),
+    ("ar.mahmoudalialbanna", "محمود البنا"),
     ("ar.alafasy", "العفاسي"),
     ("ar.abdulbasitmurattal", "عبد الباسط"),
     ("ar.mahermuaiqly", "ماهر المعيقلي"),
@@ -32,6 +33,18 @@ RECITERS = [
 RECITER_BITRATES = {
     "ar.abdulbasitmurattal": 192,
 }
+
+EVERYAYAH_RECITERS = {
+    "ar.mahmoudalialbanna": "mahmoud_ali_al_banna_32kbps",
+}
+
+
+def build_audio_url(reciter, verse):
+    if reciter in EVERYAYAH_RECITERS:
+        folder = EVERYAYAH_RECITERS[reciter]
+        return f"https://everyayah.com/data/{folder}/{verse['surah_number']:03d}{verse['ayah']:03d}.mp3"
+    bitrate = RECITER_BITRATES.get(reciter, 128)
+    return f"https://cdn.islamic.network/quran/audio/{bitrate}/{reciter}/{verse['number']}.mp3"
 
 DEFAULT_CONFIG = {
     "enabled": True,
@@ -651,8 +664,7 @@ def run_qt():
                 try:
                     if not cache_path.exists():
                         cache_path.parent.mkdir(parents=True, exist_ok=True)
-                        bitrate = RECITER_BITRATES.get(reciter, 128)
-                        url = f"https://cdn.islamic.network/quran/audio/{bitrate}/{reciter}/{number}.mp3"
+                        url = build_audio_url(reciter, verses[number - 1])
                         tmp = cache_path.with_suffix(".tmp")
                         req = urllib.request.Request(url, headers={"User-Agent": "jisr-quran-reminder/1.0"})
                         with urllib.request.urlopen(req, timeout=15) as resp:
