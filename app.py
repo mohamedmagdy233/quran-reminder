@@ -185,7 +185,7 @@ def run(test_callback=None):
     import gi
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
-    from gi.repository import Gdk, GLib, Gtk, Pango
+    from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
     Gst = None
     try:
@@ -397,9 +397,23 @@ def run(test_callback=None):
             padding: 4px 8px;
         }
         #radio-mini.bubble {
-            padding: 6px;
-            border-radius: 999px;
-            border-width: 1.5px;
+            padding: 0px;
+            border: none;
+            background: transparent;
+        }
+        button.bubble-circle {
+            background-image: none;
+            background-color: #0b0c0d;
+            border: 1.5px solid #10b981;
+            border-radius: 26px;
+            min-width: 52px;
+            min-height: 52px;
+            padding: 0px;
+            margin: 0px;
+        }
+        button.bubble-circle:hover {
+            background-image: none;
+            background-color: #0e241c;
         }
         #radio-mini label {
             color: #e5e7eb;
@@ -1078,6 +1092,14 @@ def run(test_callback=None):
             self._build_radio_mini_bar()
 
         def _build_radio_mini_bar(self):
+            self._mini_drag = None
+            self._mini_dragged = False
+            self.radio_collapsed = True
+            self.radio_mini_positioned = False
+            self.radio_paused = False
+            self._mini_pos = None
+
+            # 1) Compact expanded bar window
             self.radio_mini = Gtk.Window(title="إذاعة القرآن")
             self.radio_mini.set_decorated(False)
             self.radio_mini.set_resizable(False)
@@ -1092,40 +1114,13 @@ def run(test_callback=None):
                 | Gdk.EventMask.BUTTON_RELEASE_MASK
                 | Gdk.EventMask.POINTER_MOTION_MASK
             )
-            self._mini_drag = None
-            self._mini_dragged = False
-            self.radio_collapsed = False
-            self.radio_mini_positioned = False
-            self.radio_mini.connect("button-press-event", self._on_mini_press)
-            self.radio_mini.connect("motion-notify-event", self._on_mini_motion)
-            self.radio_mini.connect("button-release-event", self._on_mini_release)
+            self.radio_mini.connect("button-press-event", lambda w, e: self._on_win_press(self.radio_mini, e))
+            self.radio_mini.connect("motion-notify-event", lambda w, e: self._on_win_motion(self.radio_mini, e))
+            self.radio_mini.connect("button-release-event", lambda w, e: self._on_win_release(False, e))
 
             pill = Gtk.Box(spacing=5)
             pill.set_direction(Gtk.TextDirection.LTR)
             pill.set_name("radio-mini")
-            self.mini_pill = pill
-
-            # Collapsed Messenger-style bubble icon (clickable + draggable)
-            self.mini_bubble_btn = Gtk.Button()
-            self.mini_bubble_btn.get_style_context().add_class("mini-btn")
-            self.mini_bubble_btn.set_tooltip_text("اضغط لفتح تحكم الإذاعة · اسحب للتحريك")
-            self.mini_bubble_btn.set_size_request(34, 34)
-            self.mini_bubble_btn.add(make_svg_image(IconButton.ICONS["radio"][0], color="#10b981", size=20, stroke_width=1.9))
-            self._enable_pointer_cursor(self.mini_bubble_btn)
-            self.mini_bubble_btn.add_events(
-                Gdk.EventMask.BUTTON_PRESS_MASK
-                | Gdk.EventMask.BUTTON_RELEASE_MASK
-                | Gdk.EventMask.POINTER_MOTION_MASK
-            )
-            self.mini_bubble_btn.connect("button-press-event", self._on_mini_press)
-            self.mini_bubble_btn.connect("motion-notify-event", self._on_mini_motion)
-            self.mini_bubble_btn.connect("button-release-event", self._on_mini_release)
-            self.mini_bubble_btn.connect("clicked", lambda *_: self._set_radio_collapsed(False) if not self._mini_dragged else None)
-            self.mini_bubble_icon = self.mini_bubble_btn
-
-            # Expanded compact controls
-            self.mini_controls = Gtk.Box(spacing=5)
-            self.mini_controls.set_direction(Gtk.TextDirection.LTR)
 
             self.mini_stop_btn = Gtk.Button(label="■")
             self.mini_stop_btn.set_tooltip_text("إيقاف الإذاعة")
@@ -1153,67 +1148,112 @@ def run(test_callback=None):
             self._enable_pointer_cursor(self.mini_open_btn)
             self.mini_open_btn.connect("clicked", lambda *_: self.show())
 
-            self.mini_controls.pack_start(self.mini_stop_btn, False, False, 0)
-            self.mini_controls.pack_start(self.mini_toggle_btn, False, False, 0)
-            self.mini_controls.pack_start(self.mini_label, False, False, 3)
-            self.mini_controls.pack_start(self.mini_collapse_btn, False, False, 0)
-            self.mini_controls.pack_start(self.mini_open_btn, False, False, 0)
-
-            pill.pack_start(self.mini_bubble_icon, False, False, 2)
-            pill.pack_start(self.mini_controls, False, False, 0)
+            pill.pack_start(self.mini_stop_btn, False, False, 0)
+            pill.pack_start(self.mini_toggle_btn, False, False, 0)
+            pill.pack_start(self.mini_label, False, False, 3)
+            pill.pack_start(self.mini_collapse_btn, False, False, 0)
+            pill.pack_start(self.mini_open_btn, False, False, 0)
             pill.show_all()
             self.radio_mini.add(pill)
             self.radio_mini.hide()
-            self.radio_paused = False
+
+            # 2) Separate true 46x46 Messenger bubble window
+            self.radio_bubble = Gtk.Window(title="إذاعة القرآن")
+            self.radio_bubble.set_decorated(False)
+            self.radio_bubble.set_resizable(False)
+            self.radio_bubble.set_accept_focus(False)
+            self.radio_bubble.set_keep_above(True)
+            self.radio_bubble.set_skip_taskbar_hint(True)
+            self.radio_bubble.set_skip_pager_hint(True)
+            self.radio_bubble.set_app_paintable(True)
+            self.radio_bubble.set_visual(self.radio_bubble.get_screen().get_rgba_visual())
+            self.radio_bubble.set_default_size(52, 52)
+
+            bubble_box = Gtk.Box()
+            bubble_box.set_name("radio-mini")
+            bubble_box.get_style_context().add_class("bubble")
+
+            bubble_btn = Gtk.Button()
+            bubble_btn.get_style_context().add_class("bubble-circle")
+            bubble_btn.set_tooltip_text("اضغط للفتح · اسحب للتحريك")
+            bubble_btn.set_size_request(52, 52)
+            bubble_btn.add(make_svg_image(IconButton.ICONS["radio"][0], color="#10b981", size=22, stroke_width=1.9))
+            self._enable_pointer_cursor(bubble_btn)
+            bubble_btn.add_events(
+                Gdk.EventMask.BUTTON_PRESS_MASK
+                | Gdk.EventMask.BUTTON_RELEASE_MASK
+                | Gdk.EventMask.POINTER_MOTION_MASK
+            )
+            bubble_btn.connect("button-press-event", lambda w, e: self._on_win_press(self.radio_bubble, e))
+            bubble_btn.connect("motion-notify-event", lambda w, e: self._on_win_motion(self.radio_bubble, e))
+            bubble_btn.connect("button-release-event", lambda w, e: self._on_win_release(True, e))
+            bubble_btn.connect("clicked", lambda *_: self._set_radio_collapsed(False) if not self._mini_dragged else None)
+            bubble_box.pack_start(bubble_btn, False, False, 0)
+            bubble_box.show_all()
+            self.radio_bubble.add(bubble_box)
+            self.radio_bubble.hide()
+
+        def _clamp_to_monitor(self, x, y, w, h):
+            monitor = Gdk.Display.get_default().get_monitor(0)
+            geo = monitor.get_geometry()
+            x = max(geo.x + 12, min(x, geo.x + geo.width - w - 16))
+            y = max(geo.y + 12, min(y, geo.y + geo.height - h - 56))
+            return int(x), int(y)
 
         def _set_radio_collapsed(self, collapsed):
             self.radio_collapsed = collapsed
-            ctx = self.mini_pill.get_style_context()
             if collapsed:
-                self.mini_controls.hide()
-                self.mini_bubble_icon.show_all()
-                ctx.add_class("bubble")
-                self.radio_mini.set_size_request(46, 46)
-                self.radio_mini.resize(46, 46)
+                if self.radio_mini.get_visible():
+                    self._mini_pos = self.radio_mini.get_position()
+                self.radio_mini.hide()
+                if self._mini_pos:
+                    bx, by = self._clamp_to_monitor(self._mini_pos[0], self._mini_pos[1], 56, 56)
+                    self.radio_bubble.move(bx, by)
+                self.radio_bubble.show_all()
             else:
-                self.mini_bubble_icon.hide()
-                self.mini_controls.show_all()
-                ctx.remove_class("bubble")
-                self.radio_mini.set_size_request(-1, -1)
-                self.radio_mini.resize(1, 1)
+                if self.radio_bubble.get_visible():
+                    self._mini_pos = self.radio_bubble.get_position()
+                self.radio_bubble.hide()
+                self.radio_mini.show_all()
+                pref_w = max(290, self.radio_mini.get_preferred_width()[1])
+                pref_h = max(44, self.radio_mini.get_preferred_height()[1])
+                if self._mini_pos:
+                    mx, my = self._clamp_to_monitor(self._mini_pos[0], self._mini_pos[1], pref_w, pref_h)
+                    self.radio_mini.move(mx, my)
 
-        def _on_mini_press(self, _widget, event):
+        def _on_win_press(self, win, event):
             if event.button == 1:
-                wx, wy = self.radio_mini.get_position()
-                self._mini_drag = (event.x_root - wx, event.y_root - wy, event.x_root, event.y_root)
+                wx, wy = win.get_position()
+                self._mini_drag = (win, event.x_root - wx, event.y_root - wy, event.x_root, event.y_root)
                 self._mini_dragged = False
             return False
 
-        def _on_mini_motion(self, _widget, event):
-            if self._mini_drag:
-                dx, dy, sx, sy = self._mini_drag
+        def _on_win_motion(self, win, event):
+            if self._mini_drag and self._mini_drag[0] is win:
+                _, dx, dy, sx, sy = self._mini_drag
                 if abs(event.x_root - sx) > 5 or abs(event.y_root - sy) > 5:
                     self._mini_dragged = True
                 if self._mini_dragged:
-                    self.radio_mini.move(int(event.x_root - dx), int(event.y_root - dy))
+                    nx, ny = int(event.x_root - dx), int(event.y_root - dy)
+                    win.move(nx, ny)
+                    self._mini_pos = (nx, ny)
                     self.radio_mini_positioned = True
             return False
 
-        def _on_mini_release(self, _widget, _event):
+        def _on_win_release(self, is_bubble, _event):
             was_dragged = self._mini_dragged
             self._mini_drag = None
-            if not was_dragged and self.radio_collapsed:
+            if is_bubble and not was_dragged:
                 self._set_radio_collapsed(False)
             return False
 
         def _position_mini_bar(self):
-            self.radio_mini.show_all()
-            self._set_radio_collapsed(self.radio_collapsed)
             if not self.radio_mini_positioned:
                 monitor = Gdk.Display.get_default().get_monitor(0)
                 geo = monitor.get_geometry()
-                self.radio_mini.move(geo.x + geo.width - 230, geo.y + geo.height - 96)
+                self._mini_pos = (geo.x + geo.width - 78, geo.y + geo.height - 110)
                 self.radio_mini_positioned = True
+            self._set_radio_collapsed(self.radio_collapsed)
 
         def toggle_radio_pause(self, *_):
             if not self.radio_player or Gst is None or not self.radio_active_id:
@@ -1267,6 +1307,8 @@ def run(test_callback=None):
             self.radio_stop_btn.hide()
             if hasattr(self, "radio_mini"):
                 self.radio_mini.hide()
+            if hasattr(self, "radio_bubble"):
+                self.radio_bubble.hide()
             for btn in self.radio_item_buttons.values():
                 btn.get_style_context().remove_class("selected")
 
@@ -1590,6 +1632,8 @@ def run(test_callback=None):
                 self.tafsir_box.hide()
             if hasattr(self, "radio_mini"):
                 self.radio_mini.hide()
+            if hasattr(self, "radio_bubble"):
+                self.radio_bubble.hide()
             self.visible = True
             self.animate(True)
             self.persist()

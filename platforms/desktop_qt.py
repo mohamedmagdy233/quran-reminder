@@ -951,7 +951,12 @@ def run_qt():
             lay.setSpacing(4)
 
             self.mini_bubble_lbl = QLabel("◉")
-            self.mini_bubble_lbl.setStyleSheet("border: none; color: #10b981; font-size: 20px; padding: 2px 4px;")
+            self.mini_bubble_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.mini_bubble_lbl.setFixedSize(52, 52)
+            self.mini_bubble_lbl.setStyleSheet(
+                "background: #0b0c0d; border: 1.5px solid #10b981; border-radius: 26px; "
+                "color: #10b981; font-size: 22px; padding: 0;"
+            )
             self.mini_bubble_lbl.setCursor(QCursor(Qt.CursorShape.OpenHandCursor))
             self.mini_bubble_lbl.hide()
 
@@ -995,24 +1000,41 @@ def run_qt():
             lay.addWidget(self.mini_controls)
             self.radio_mini = mini
             self.radio_paused = False
-            self.radio_collapsed = False
+            self.radio_collapsed = True
             self.radio_mini_positioned = False
 
         def _set_radio_collapsed(self, collapsed):
             self.radio_collapsed = collapsed
             self.mini_controls.setVisible(not collapsed)
             self.mini_bubble_lbl.setVisible(collapsed)
+            if collapsed:
+                self.radio_mini.setStyleSheet("QWidget { background: transparent; border: none; }")
+                self.radio_mini.layout().setContentsMargins(0, 0, 0, 0)
+            else:
+                self.radio_mini.setStyleSheet(
+                    "QWidget { background: #0b0c0d; border: 1px solid rgba(16,185,129,0.5); border-radius: 19px; "
+                    "color: #f5f7f8; font-family: 'Alexandria', 'Segoe UI', sans-serif; font-size: 11.5px; }"
+                    "QPushButton { background: rgba(255,255,255,0.08); border: none; border-radius: 11px; padding: 3px 7px; color: #f5f7f8; min-width: 22px; min-height: 22px; }"
+                    "QPushButton:hover { background: rgba(16,185,129,0.28); }"
+                    "QPushButton#miniStop { background: rgba(239,68,68,0.24); color: #fca5a5; font-weight: 600; }"
+                    "QPushButton#miniStop:hover { background: rgba(239,68,68,0.40); }"
+                )
+                self.radio_mini.layout().setContentsMargins(7, 5, 7, 5)
             self.radio_mini.adjustSize()
+            screen = QGuiApplication.primaryScreen().availableGeometry()
+            x = max(screen.x() + 12, min(self.radio_mini.x(), screen.x() + screen.width() - self.radio_mini.width() - 16))
+            y = max(screen.y() + 12, min(self.radio_mini.y(), screen.y() + screen.height() - self.radio_mini.height() - 16))
+            self.radio_mini.move(x, y)
 
         def _position_mini_bar(self):
-            self._set_radio_collapsed(self.radio_collapsed)
             if not self.radio_mini_positioned:
                 screen = QGuiApplication.primaryScreen().availableGeometry()
                 self.radio_mini.move(
-                    screen.x() + screen.width() - self.radio_mini.width() - 24,
-                    screen.y() + screen.height() - self.radio_mini.height() - 24,
+                    screen.x() + screen.width() - 78,
+                    screen.y() + screen.height() - 96,
                 )
                 self.radio_mini_positioned = True
+            self._set_radio_collapsed(self.radio_collapsed)
             self.radio_mini.show()
 
         def toggle_radio_pause(self):
