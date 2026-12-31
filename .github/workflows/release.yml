@@ -39,7 +39,7 @@ jobs:
 
       - name: Build Windows app with PyInstaller
         shell: pwsh
-        run: pyinstaller --noconfirm --windowed --name "QuranReminder" --add-data "data;data" --add-data "fonts;fonts" --add-data "progress.py;." --paths . platforms/windows/run.py
+        run: pyinstaller --noconfirm --windowed --name "QuranReminder" --add-data "data;data" --add-data "fonts;fonts" --add-data "progress.py;." --hidden-import progress --paths . platforms/desktop_qt.py
 
       - name: Compile Inno Setup installer (.exe)
         shell: pwsh
@@ -83,8 +83,9 @@ jobs:
             --add-data "data:data" \
             --add-data "fonts:fonts" \
             --add-data "progress.py:." \
+            --hidden-import progress \
             --paths . \
-            platforms/macos/run.py
+            platforms/desktop_qt.py
 
       - name: Create macOS DMG installer
         run: |

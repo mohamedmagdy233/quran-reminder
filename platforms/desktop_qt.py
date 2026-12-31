@@ -7,8 +7,9 @@ import threading
 import time
 import urllib.request
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from progress import ReadingProgress, TOTAL_AYAHS  # noqa: E402
 
