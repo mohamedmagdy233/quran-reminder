@@ -401,8 +401,18 @@ def run(test_callback=None):
             padding: 8px 10px;
             font-family: 'Alexandria', 'Noto Sans Arabic', sans-serif;
             font-size: 12.5px;
+            outline-style: none;
+            outline-width: 0px;
+            outline-color: transparent;
             box-shadow: none;
             text-shadow: none;
+        }
+        button:focus, button:active, button:checked, button:focus:hover, button:active:hover {
+            outline-style: none;
+            outline-width: 0px;
+            outline-color: transparent;
+            border-color: transparent;
+            box-shadow: none;
         }
         button:hover { background-color: rgba(255, 255, 255, 0.07); color: #ffffff; }
         button.icon-action { min-width: 38px; min-height: 36px; padding: 6px; border-radius: 12px; }

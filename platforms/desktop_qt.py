@@ -572,8 +572,9 @@ def run_qt():
                     font-family: 'Alexandria', 'Segoe UI', sans-serif;
                     font-size: 12.5px; color: #cbd5e1;
                     background: transparent; border: 1px solid transparent;
-                    border-radius: 12px; padding: 6px 10px;
+                    border-radius: 12px; padding: 6px 10px; outline: none;
                 }
+                QPushButton:focus, QPushButton:pressed { outline: none; border-color: transparent; }
                 QPushButton:hover { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
                 #readBtn { background: #0e7a5a; color: #ffffff; font-weight: 500; padding: 8px 18px; }
                 #readBtn:hover { background: #10b981; }
