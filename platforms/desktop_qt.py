@@ -26,6 +26,7 @@ RECITERS = [
     ("ar.husary", "الحصري"),
     ("ar.mahmoudalialbanna", "محمود البنا"),
     ("ar.nasseralqatami", "ناصر القطامي"),
+    ("ar.alijaber", "علي جابر"),
     ("ar.alafasy", "العفاسي"),
     ("ar.abdulbasitmurattal", "عبد الباسط"),
     ("ar.mahermuaiqly", "ماهر المعيقلي"),
@@ -39,6 +40,7 @@ RECITER_BITRATES = {
 EVERYAYAH_RECITERS = {
     "ar.mahmoudalialbanna": "mahmoud_ali_al_banna_32kbps",
     "ar.nasseralqatami": "Nasser_Alqatami_128kbps",
+    "ar.alijaber": "Ali_Jaber_64kbps",
 }
 
 
