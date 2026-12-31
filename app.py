@@ -758,11 +758,46 @@ def run(test_callback=None):
             self.interval_hint.get_style_context().add_class("interval-hint")
             box.pack_start(self.interval_hint, False, False, 0)
 
+            sep = Gtk.Box()
+            sep.set_size_request(-1, 1)
+            sep.get_style_context().add_class("dock-sep")
+            box.pack_start(sep, False, False, 2)
+
+            self.check_update_btn = Gtk.Button(label="تحقق من وجود تحديث")
+            self.check_update_btn.get_style_context().add_class("save-interval-btn")
+            self._enable_pointer_cursor(self.check_update_btn)
+            self.check_update_btn.connect("clicked", self.manual_check_update)
+            box.pack_start(self.check_update_btn, False, False, 0)
+
+            self.check_update_status = Gtk.Label(label="")
+            self.check_update_status.get_style_context().add_class("interval-hint")
+            box.pack_start(self.check_update_status, False, False, 0)
+
             box.show_all()
             self.settings_popover.add(box)
             self.settings_popover.connect("show", lambda *_: self.window.set_accept_focus(True))
             self.settings_popover.connect("closed", lambda *_: self.window.set_accept_focus(False))
             self.settings_button.set_popover(self.settings_popover)
+
+        def manual_check_update(self, *_):
+            self.check_update_btn.set_sensitive(False)
+            self.check_update_status.set_text("جاري البحث عن تحديث...")
+
+            def worker():
+                info = check_for_update(Path(__file__).resolve().parent)
+                GLib.idle_add(self._on_manual_update_result, info)
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _on_manual_update_result(self, info):
+            self.check_update_btn.set_sensitive(True)
+            if info:
+                self.check_update_status.set_text(f"يتوفر تحديث ({info['tag']})!")
+                self.settings_popover.popdown()
+                self._show_update_banner(info)
+            else:
+                self.check_update_status.set_text("أنت على أحدث إصدار ✓")
+            return False
 
         def save_interval(self, *_):
             raw = self.interval_entry.get_text().strip().replace(",", ".")

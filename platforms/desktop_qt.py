@@ -158,6 +158,7 @@ def run_qt():
         ready = Signal(int, str)
         failed = Signal(int)
         update_ready = Signal(dict)
+        manual_update_result = Signal(object)
         update_done = Signal(bool)
 
     class ReminderWindow(QWidget):
@@ -175,6 +176,7 @@ def run_qt():
             self.bridge.ready.connect(self._start_playback)
             self.bridge.failed.connect(self._on_audio_failed)
             self.bridge.update_ready.connect(self._show_update_banner)
+            self.bridge.manual_update_result.connect(self._on_manual_update_result)
             self.bridge.update_done.connect(self._on_update_done)
             self.pending_update = None
 
@@ -558,11 +560,43 @@ def run_qt():
             self.interval_hint.setStyleSheet("font-size: 11px; color: #7c8791;")
             layout.addWidget(self.interval_hint)
 
+            self.check_update_btn = QPushButton("تحقق من وجود تحديث")
+            self.check_update_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            self.check_update_btn.setStyleSheet(
+                "background: #0e7a5a; color: #fff; border-radius: 8px; padding: 6px 12px; font-size: 12px;"
+            )
+            self.check_update_btn.clicked.connect(self.manual_check_update)
+            layout.addWidget(self.check_update_btn)
+
+            self.check_update_status = QLabel("")
+            self.check_update_status.setStyleSheet("font-size: 11px; color: #7c8791;")
+            self.check_update_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            layout.addWidget(self.check_update_status)
+
             action = QWidgetAction(menu)
             action.setDefaultWidget(container)
             menu.addAction(action)
             self.settings_menu = menu
             self.settings_btn.setMenu(menu)
+
+        def manual_check_update(self):
+            self.check_update_btn.setEnabled(False)
+            self.check_update_status.setText("جاري البحث عن تحديث...")
+
+            def worker():
+                info = check_for_update(ROOT)
+                self.bridge.manual_update_result.emit(info)
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _on_manual_update_result(self, info):
+            self.check_update_btn.setEnabled(True)
+            if info:
+                self.check_update_status.setText(f"يتوفر تحديث ({info['tag']})!")
+                self.settings_menu.close()
+                self._show_update_banner(info)
+            else:
+                self.check_update_status.setText("أنت على أحدث إصدار ✓")
 
         def save_interval(self):
             raw = self.interval_input.text().strip().replace(",", ".")
