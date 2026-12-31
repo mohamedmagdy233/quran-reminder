@@ -211,6 +211,7 @@ def to_arabic_digits(number):
 
 def run_qt():
     from PySide6.QtCore import Qt, QLockFile, QTimer, QUrl, Signal, QObject
+    from PySide6.QtNetwork import QLocalServer, QLocalSocket
     from PySide6.QtGui import QFontDatabase, QGuiApplication, QCursor, QIcon
     from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
     from PySide6.QtWidgets import (
@@ -234,11 +235,19 @@ def run_qt():
     if icon_file.exists():
         app.setWindowIcon(QIcon(str(icon_file)))
 
-    # Single-instance guard so two copies never overwrite state.json back to ayah 1
+    # Single-instance guard so two copies never overwrite state.json back to ayah 1.
+    # If already running, ask the running instance to show its window instead of doing nothing.
+    ipc_name = "quran-reminder-ipc"
     STATE.parent.mkdir(parents=True, exist_ok=True)
     lock_file = QLockFile(str(STATE.with_name("quran-reminder.lock")))
     lock_file.setStaleLockTime(0)
     if not lock_file.tryLock(100):
+        sock = QLocalSocket()
+        sock.connectToServer(ipc_name)
+        if sock.waitForConnected(300):
+            sock.write(b"SHOW")
+            sock.waitForBytesWritten(300)
+            sock.disconnectFromServer()
         sys.exit(0)
 
     # Load bundled/installed Alexandria & Aref Ruqaa fonts if present
@@ -1191,6 +1200,18 @@ def run_qt():
                 self.stop_audio()
 
     win = ReminderWindow()  # noqa: F841
+    QLocalServer.removeServer(ipc_name)
+    ipc_server = QLocalServer()
+
+    def _on_ipc_connection():
+        client = ipc_server.nextPendingConnection()
+        if client is not None:
+            client.readAll()
+            client.close()
+        win.show_reminder()
+
+    ipc_server.newConnection.connect(_on_ipc_connection)
+    ipc_server.listen(ipc_name)
     sys.exit(app.exec())
 
 

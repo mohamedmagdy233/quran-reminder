@@ -273,6 +273,15 @@ def run(test_callback=None):
                     break
                 time.sleep(0.1)
         if not locked:
+            if not replacing:
+                # Signal the already-running instance to show its window
+                try:
+                    lock_fd.seek(0)
+                    existing_pid = int(lock_fd.read().strip())
+                    if existing_pid > 0 and existing_pid != os.getpid():
+                        os.kill(existing_pid, signal.SIGUSR1)
+                except (OSError, ValueError):
+                    pass
             lock_fd.close()
             return
         lock_fd.seek(0)
