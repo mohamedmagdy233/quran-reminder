@@ -209,8 +209,7 @@ jobs:
                     "$USER_HOME/.local/bin/jisr-quran"
             fi
           fi
-          pkill -f "/opt/[q]uran-reminder/app.py" 2>/dev/null || true
-          pkill -f "[q]uran-reminder/app.py" 2>/dev/null || true
+          pkill -f "Downloads/.*[q]uran-reminder/app\.py" 2>/dev/null || true
           exit 0
           EOF
           chmod 755 "$PKG/DEBIAN/preinst"
