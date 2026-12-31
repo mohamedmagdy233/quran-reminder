@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -204,6 +205,19 @@ def normalize_ar(text):
         .replace("ى", "ي")
         .lower()
     )
+
+
+def _ssl_context():
+    """Return a working SSLContext on macOS/Windows PyInstaller bundles."""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        pass
+    for ca_path in ("/etc/ssl/cert.pem", "/private/etc/ssl/cert.pem"):
+        if os.path.exists(ca_path):
+            return ssl.create_default_context(cafile=ca_path)
+    return ssl.create_default_context()
 
 
 def has_internet(timeout=1.5):
@@ -696,12 +710,14 @@ def run_qt():
             container = QWidget()
             container.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
             container.setStyleSheet("background-color: #0d0f11; border-radius: 10px;")
+            self.settings_container = container
             layout = QVBoxLayout(container)
             layout.setContentsMargins(10, 10, 10, 10)
             layout.setSpacing(8)
 
             title = QLabel("الآية تظهر كل قد إيه؟")
             title.setStyleSheet("font-size: 12px; color: #f5f7f8; font-weight: 500;")
+            self.settings_title = title
             layout.addWidget(title)
 
             total_min = int(round(load_config()["interval_seconds"] / 60))
@@ -721,6 +737,7 @@ def run_qt():
             self.hours_input.returnPressed.connect(self.save_interval)
             h_lbl = QLabel("ساعة")
             h_lbl.setStyleSheet(lbl_style)
+            self.h_lbl = h_lbl
 
             self.minutes_input = QLineEdit(str(cur_m))
             self.minutes_input.setStyleSheet(field_style)
@@ -728,6 +745,7 @@ def run_qt():
             self.minutes_input.returnPressed.connect(self.save_interval)
             m_lbl = QLabel("دقيقة")
             m_lbl.setStyleSheet(lbl_style)
+            self.m_lbl = m_lbl
 
             save_btn = QPushButton("حفظ")
             save_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
@@ -853,6 +871,48 @@ def run_qt():
             )
             self.theme_btn.setText("☀" if is_light else "☾")
             self.theme_btn.setStyleSheet(f"font-size: 16px; min-width: 36px; color: {'#b45309' if is_light else '#a8b0b8'};")
+
+            menu_bg = "#ffffff" if is_light else "#0d0f11"
+            menu_fg = "#0f172a" if is_light else "#e5e7eb"
+            menu_border = "rgba(15,23,42,0.18)" if is_light else "rgba(255,255,255,0.12)"
+            sel_bg = "rgba(5,150,105,0.12)" if is_light else "rgba(16,185,129,0.16)"
+            sel_fg = "#047857" if is_light else "#10b981"
+            input_bg = "#f8fafc" if is_light else "#050607"
+            input_fg = "#0f172a" if is_light else "#f5f7f8"
+            hint_fg = "#64748b" if is_light else "#7c8791"
+
+            menu_qss = (
+                f"QMenu {{ background: {menu_bg}; color: {menu_fg}; border: 1px solid {menu_border}; "
+                f"border-radius: 12px; padding: 6px; font-family: 'Alexandria', sans-serif; }}"
+                f"QMenu::item {{ padding: 7px 16px; border-radius: 8px; }}"
+                f"QMenu::item:selected {{ background: {sel_bg}; color: {sel_fg}; }}"
+            )
+            field_qss = (
+                f"background: {input_bg}; color: {input_fg}; border: 1px solid {menu_border}; "
+                f"border-radius: 8px; padding: 5px 6px; font-family: 'Alexandria', sans-serif; font-size: 12px;"
+            )
+            if hasattr(self, "reciter_menu"):
+                self.reciter_menu.setStyleSheet(menu_qss)
+            if hasattr(self, "reciter_search"):
+                self.reciter_search.setStyleSheet(field_qss + " margin: 4px 6px;")
+            if hasattr(self, "radio_menu"):
+                self.radio_menu.setStyleSheet(menu_qss)
+            if hasattr(self, "settings_menu"):
+                self.settings_menu.setStyleSheet(menu_qss)
+            if hasattr(self, "settings_container"):
+                self.settings_container.setStyleSheet(f"background-color: {menu_bg}; border-radius: 10px;")
+            if hasattr(self, "settings_title"):
+                self.settings_title.setStyleSheet(f"font-size: 12px; color: {input_fg}; font-weight: 500;")
+            if hasattr(self, "hours_input"):
+                self.hours_input.setStyleSheet(field_qss)
+            if hasattr(self, "minutes_input"):
+                self.minutes_input.setStyleSheet(field_qss)
+            if hasattr(self, "h_lbl"):
+                self.h_lbl.setStyleSheet(f"font-size: 11px; color: {hint_fg};")
+            if hasattr(self, "m_lbl"):
+                self.m_lbl.setStyleSheet(f"font-size: 11px; color: {hint_fg};")
+            if hasattr(self, "interval_hint"):
+                self.interval_hint.setStyleSheet(f"font-size: 11px; color: {hint_fg};")
 
         def toggle_theme(self):
             self.theme = "light" if self.theme == "dark" else "dark"
@@ -1226,7 +1286,7 @@ def run_qt():
                         url = build_audio_url(reciter, verses[number - 1])
                         tmp = cache_path.with_suffix(".tmp")
                         req = urllib.request.Request(url, headers={"User-Agent": "jisr-quran-reminder/1.0"})
-                        with urllib.request.urlopen(req, timeout=15) as resp:
+                        with urllib.request.urlopen(req, timeout=15, context=_ssl_context()) as resp:
                             tmp.write_bytes(resp.read())
                         tmp.replace(cache_path)
                     self.bridge.ready.emit(token, str(cache_path))

@@ -1,13 +1,28 @@
 """Lightweight offline-safe GitHub Releases update checker and one-click installer."""
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import platform
 import re
+import ssl
 import subprocess
 import sys
 import tempfile
 import urllib.request
+
+
+def _ssl_context():
+    """Return a working SSLContext on macOS/Windows PyInstaller bundles."""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        pass
+    for ca_path in ("/etc/ssl/cert.pem", "/private/etc/ssl/cert.pem"):
+        if os.path.exists(ca_path):
+            return ssl.create_default_context(cafile=ca_path)
+    return ssl.create_default_context()
 
 REPO = "mohamedmagdy233/quran-reminder"
 LATEST_API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -111,7 +126,7 @@ def check_for_update(bundle_root, timeout=6):
                 "Cache-Control": "no-cache",
             },
         )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as resp:
             release_data = json.loads(resp.read().decode("utf-8"))
         return evaluate_release(release_data, local_info)
     except Exception:
@@ -128,7 +143,7 @@ def download_and_install(update_info, on_error=None):
 
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "quran-reminder-updater/1.0"})
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=60, context=_ssl_context()) as resp:
             tmp.write_bytes(resp.read())
         tmp.replace(target)
 

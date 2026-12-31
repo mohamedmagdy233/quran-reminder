@@ -35,7 +35,7 @@ jobs:
           Invoke-WebRequest -Uri "https://github.com/google/fonts/raw/main/ofl/arefruqaa/ArefRuqaa-Bold.ttf" -OutFile "fonts\ArefRuqaa\ArefRuqaa-Bold.ttf"
 
       - name: Install build dependencies
-        run: python -m pip install --upgrade pip pyinstaller PySide6
+        run: python -m pip install --upgrade pip pyinstaller PySide6 certifi
 
       - name: Stamp build_info.json
         shell: pwsh
@@ -45,7 +45,7 @@ jobs:
 
       - name: Build Windows app with PyInstaller
         shell: pwsh
-        run: pyinstaller --noconfirm --windowed --name "QuranReminder" --icon "assets/icon.ico" --add-data "data;data" --add-data "fonts;fonts" --add-data "assets;assets" --add-data "progress.py;." --add-data "updater.py;." --add-data "build_info.json;." --hidden-import progress --hidden-import updater --paths . platforms/desktop_qt.py
+        run: pyinstaller --noconfirm --windowed --name "QuranReminder" --icon "assets/icon.ico" --collect-data certifi --add-data "data;data" --add-data "fonts;fonts" --add-data "assets;assets" --add-data "progress.py;." --add-data "updater.py;." --add-data "build_info.json;." --hidden-import progress --hidden-import updater --paths . platforms/desktop_qt.py
 
       - name: Compile Inno Setup installer (.exe)
         shell: pwsh
@@ -80,7 +80,7 @@ jobs:
           curl -fsSL "https://github.com/google/fonts/raw/main/ofl/arefruqaa/ArefRuqaa-Bold.ttf" -o fonts/ArefRuqaa/ArefRuqaa-Bold.ttf
 
       - name: Install build dependencies
-        run: python3 -m pip install --upgrade pip pyinstaller PySide6 Pillow
+        run: python3 -m pip install --upgrade pip pyinstaller PySide6 Pillow certifi
 
       - name: Stamp build_info.json
         run: |
@@ -92,6 +92,7 @@ jobs:
           pyinstaller --noconfirm --windowed --name "QuranReminder" \
             --icon "assets/icon.png" \
             --osx-bundle-identifier "com.jisr.quran-reminder" \
+            --collect-data certifi \
             --add-data "data:data" \
             --add-data "fonts:fonts" \
             --add-data "assets:assets" \
