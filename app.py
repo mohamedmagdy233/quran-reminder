@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """A minimal pitch-black Quran overlay with daily target, streak, Al-Muyassar tafsir, and cached audio."""
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -100,7 +101,7 @@ def load_config():
     value = dict(DEFAULT_CONFIG)
     if CONFIG.exists():
         try:
-            loaded = json.loads(CONFIG.read_text())
+            loaded = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
             if isinstance(loaded, dict):
                 value.update(loaded)
         except (ValueError, OSError):
@@ -120,11 +121,63 @@ def load_config():
     return value
 
 
-def write_json(path, value):
+def _atomic_write_text(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
-    temporary.replace(path)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        with open(temporary, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        temporary.replace(path)
+    except Exception:
+        try:
+            if temporary.exists():
+                temporary.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def write_json(path, value, backup=False):
+    text = json.dumps(value, ensure_ascii=False, indent=2) + "\n"
+    _atomic_write_text(path, text)
+    if backup:
+        bak = path.with_name(f"{path.name}.bak")
+        try:
+            _atomic_write_text(bak, text)
+        except OSError:
+            pass
+
+
+def _read_progress_file(path):
+    raw = path.read_text(encoding="utf-8-sig")
+    if not raw.strip():
+        raise ValueError("Empty state file")
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("State JSON must be an object")
+    return ReadingProgress.from_record(data)
+
+
+def load_state_with_status(state_path=None, backup_path=None):
+    """Return (ReadingProgress, can_persist) with .bak recovery and overwrite protection."""
+    state_path = state_path or STATE
+    backup_path = backup_path or state_path.with_name(f"{state_path.name}.bak")
+    existed = state_path.exists()
+    if existed:
+        for attempt in range(5):
+            try:
+                return _read_progress_file(state_path), True
+            except (OSError, ValueError):
+                time.sleep(0.05 * (attempt + 1))
+    if backup_path.exists():
+        for attempt in range(3):
+            try:
+                return _read_progress_file(backup_path), True
+            except (OSError, ValueError):
+                time.sleep(0.05)
+    return ReadingProgress(), not existed
 
 
 def normalize_ar(text):
@@ -182,6 +235,19 @@ def control(mode):
 
 
 def run(test_callback=None):
+    lock_fd = None
+    if test_callback is None:
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = STATE.with_name("quran-reminder.lock")
+        lock_fd = open(lock_path, "w")
+        try:
+            fcntl.flock(lock_fd.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_fd.write(str(os.getpid()))
+            lock_fd.flush()
+        except BlockingIOError:
+            lock_fd.close()
+            return
+
     import gi
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
@@ -549,7 +615,7 @@ def run(test_callback=None):
 
     class Reminder:
         def __init__(self):
-            self.progress = ReadingProgress.from_record(json.loads(STATE.read_text()) if STATE.exists() else {})
+            self.progress, self.state_readable = load_state_with_status()
             self.config = load_config()
             self.visible = False
             self.tafsir_open = False
@@ -1201,11 +1267,18 @@ def run(test_callback=None):
             self.radio_bubble.add(bubble_box)
             self.radio_bubble.hide()
 
+        def _is_wayland(self):
+            display = Gdk.Display.get_default()
+            return (
+                os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland"
+                or (display is not None and "wayland" in type(display).__name__.lower())
+            )
+
         def _clamp_to_monitor(self, x, y, w, h):
             monitor = Gdk.Display.get_default().get_monitor(0)
-            geo = monitor.get_geometry()
-            x = max(geo.x + 12, min(x, geo.x + geo.width - w - 16))
-            y = max(geo.y + 12, min(y, geo.y + geo.height - h - 56))
+            wa = monitor.get_workarea()
+            x = max(wa.x + 12, min(x, wa.x + wa.width - w - 16))
+            y = max(wa.y + 12, min(y, wa.y + wa.height - h - 16))
             return int(x), int(y)
 
         def _set_radio_collapsed(self, collapsed):
@@ -1214,10 +1287,13 @@ def run(test_callback=None):
                 if self.radio_mini.get_visible():
                     self._mini_pos = self.radio_mini.get_position()
                 self.radio_mini.hide()
+                bx = by = None
                 if self._mini_pos:
                     bx, by = self._clamp_to_monitor(self._mini_pos[0], self._mini_pos[1], 56, 56)
                     self.radio_bubble.move(bx, by)
                 self.radio_bubble.show_all()
+                if bx is not None and by is not None:
+                    self.radio_bubble.move(bx, by)
             else:
                 if self.radio_bubble.get_visible():
                     self._mini_pos = self.radio_bubble.get_position()
@@ -1242,7 +1318,13 @@ def run(test_callback=None):
                 if abs(event.x_root - sx) > 5 or abs(event.y_root - sy) > 5:
                     self._mini_dragged = True
                 if self._mini_dragged:
-                    nx, ny = int(event.x_root - dx), int(event.y_root - dy)
+                    if self._is_wayland():
+                        self._mini_drag = None
+                        self.radio_mini_positioned = True
+                        win.begin_move_drag(1, int(event.x_root), int(event.y_root), event.time)
+                        return True
+                    w, h = win.get_size()
+                    nx, ny = self._clamp_to_monitor(event.x_root - dx, event.y_root - dy, w, h)
                     win.move(nx, ny)
                     self._mini_pos = (nx, ny)
                     self.radio_mini_positioned = True
@@ -1258,8 +1340,8 @@ def run(test_callback=None):
         def _position_mini_bar(self):
             if not self.radio_mini_positioned:
                 monitor = Gdk.Display.get_default().get_monitor(0)
-                geo = monitor.get_geometry()
-                self._mini_pos = (geo.x + geo.width - 78, geo.y + geo.height - 110)
+                wa = monitor.get_workarea()
+                self._mini_pos = (wa.x + wa.width - 74, wa.y + wa.height - 74)
                 self.radio_mini_positioned = True
             self._set_radio_collapsed(self.radio_collapsed)
 
@@ -1391,8 +1473,11 @@ def run(test_callback=None):
                 "percent_read": self.progress.percent_read,
             })
 
-        def persist(self):
-            write_json(STATE, self.progress.to_record())
+        def persist(self, force=False):
+            if not self.state_readable and not force:
+                return
+            self.state_readable = True
+            write_json(STATE, self.progress.to_record(), backup=True)
 
         def refresh_progress(self):
             cfg = load_config()
@@ -1572,7 +1657,7 @@ def run(test_callback=None):
                 return
             self.stop_audio()
             self.progress.mark_read()
-            self.persist()
+            self.persist(force=True)
             self.refresh_progress()
             self.hide(delay_seconds=load_config()["interval_seconds"])
 
@@ -1582,7 +1667,7 @@ def run(test_callback=None):
             self.stop_audio()
             self.progress.mark_read()
             self.progress.advance()
-            self.persist()
+            self.persist(force=True)
             self.tafsir_open = False
             self.tafsir_box.hide()
             self.tafsir_button.get_style_context().remove_class("icon-active")

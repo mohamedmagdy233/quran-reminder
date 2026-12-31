@@ -173,7 +173,7 @@ jobs:
           Name[ar]=آية من القرآن
           Comment=Calm offline Quran reminder overlay
           Exec=/usr/bin/quran-reminder --run
-          Icon=quran-reminder
+          Icon=/usr/share/icons/hicolor/512x512/apps/quran-reminder.png
           StartupWMClass=quran-reminder
           Terminal=false
           Categories=Utility;

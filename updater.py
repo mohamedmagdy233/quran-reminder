@@ -34,7 +34,7 @@ def load_local_build(bundle_root):
     if not info_path.exists():
         return {}
     try:
-        data = json.loads(info_path.read_text(encoding="utf-8"))
+        data = json.loads(info_path.read_text(encoding="utf-8-sig"))
         return data if isinstance(data, dict) else {}
     except (ValueError, OSError):
         return {}

@@ -102,7 +102,7 @@ def load_config():
     value = dict(DEFAULT_CONFIG)
     if CONFIG.exists():
         try:
-            loaded = json.loads(CONFIG.read_text(encoding="utf-8"))
+            loaded = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
             if isinstance(loaded, dict):
                 value.update(loaded)
         except (ValueError, OSError):
