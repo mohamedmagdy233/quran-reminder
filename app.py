@@ -1505,9 +1505,17 @@ def run(test_callback=None):
             else:
                 win.move(int(x), int(y))
 
+        def _monitor_workarea_for(self, x=None, y=None):
+            display = Gdk.Display.get_default()
+            monitor = None
+            if x is not None and y is not None and hasattr(display, "get_monitor_at_point"):
+                monitor = display.get_monitor_at_point(int(x), int(y))
+            if monitor is None:
+                monitor = display.get_primary_monitor() or display.get_monitor(0)
+            return monitor.get_workarea()
+
         def _clamp_to_monitor(self, x, y, w, h):
-            monitor = Gdk.Display.get_default().get_monitor(0)
-            wa = monitor.get_workarea()
+            wa = self._monitor_workarea_for(x + w / 2, y + h / 2)
             x = max(wa.x + 12, min(x, wa.x + wa.width - w - 16))
             y = max(wa.y + 12, min(y, wa.y + wa.height - h - 16))
             return int(x), int(y)
@@ -1548,8 +1556,7 @@ def run(test_callback=None):
                 if self._mini_pos:
                     # Anchor bar's RIGHT edge to the bubble's RIGHT edge (zero gap, exact spot)
                     bx, by = self._mini_pos
-                    monitor = Gdk.Display.get_default().get_monitor(0)
-                    wa = monitor.get_workarea()
+                    wa = self._monitor_workarea_for(bx + 26, by + 26)
                     mx = max(wa.x + 12, min(bx + 52 - pref_w, wa.x + wa.width - pref_w - 16))
                     my = max(wa.y + 12, min(by, wa.y + wa.height - pref_h - 16))
                     mx, my = int(mx), int(my)
@@ -1591,9 +1598,8 @@ def run(test_callback=None):
 
         def _position_mini_bar(self):
             if not self.radio_mini_positioned:
-                monitor = Gdk.Display.get_default().get_monitor(0)
-                wa = monitor.get_workarea()
-                # Bottom-right corner, lifted slightly above the bottom edge
+                wa = self._monitor_workarea_for()
+                # Bottom-right corner of primary monitor, lifted slightly above the bottom edge
                 self._mini_pos = (wa.x + wa.width - 52 - 16, wa.y + wa.height - 52 - 120)
                 self.radio_mini_positioned = True
             self._set_radio_collapsed(self.radio_collapsed)

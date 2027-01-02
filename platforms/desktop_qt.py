@@ -1295,15 +1295,18 @@ def run_qt():
             self.radio_mini.adjustSize()
             new_w = self.radio_mini.width() or (52 if collapsed else self.radio_mini.sizeHint().width())
             new_h = self.radio_mini.height() or (52 if collapsed else self.radio_mini.sizeHint().height())
-            screen = QGuiApplication.primaryScreen().availableGeometry()
             if prev_right is None or prev_y is None:
+                screen = QGuiApplication.primaryScreen().availableGeometry()
                 # Bottom-right corner, lifted slightly above the bottom edge (matches Linux)
                 raw_x = screen.x() + screen.width() - new_w - 16
                 raw_y = screen.y() + screen.height() - new_h - 120
             else:
-                # Keep RIGHT edge anchored to the exact bubble/bar spot
+                from PySide6.QtCore import QPoint
+                # Keep RIGHT edge anchored to the exact bubble/bar spot on whichever monitor it sits on
                 raw_x = prev_right - new_w
                 raw_y = prev_y
+                target_screen = QGuiApplication.screenAt(QPoint(int(prev_right - 1), int(prev_y + 1)))
+                screen = (target_screen or QGuiApplication.primaryScreen()).availableGeometry()
             x = max(screen.x() + 12, min(raw_x, screen.x() + screen.width() - new_w - 16))
             y = max(screen.y() + 12, min(raw_y, screen.y() + screen.height() - new_h - 16))
             self.radio_mini.move(int(x), int(y))
