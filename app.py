@@ -329,6 +329,11 @@ def run(test_callback=None):
         except (ValueError, ImportError):
             pass
 
+    # GNOME Wayland does not support wlr-layer-shell or keep-above on Wayland surfaces.
+    # Fall back to XWayland (when DISPLAY is available) so set_keep_above + stick actually work.
+    if os.environ.get("WAYLAND_DISPLAY") and GtkLayerShell is None and os.environ.get("DISPLAY"):
+        os.environ.setdefault("GDK_BACKEND", "x11")
+
     from ui import IconButton, IslamicDivider, make_svg_image
 
     Gtk.init([])
@@ -1327,11 +1332,20 @@ def run(test_callback=None):
             self.radio_mini.set_decorated(False)
             self.radio_mini.set_resizable(False)
             self.radio_mini.set_accept_focus(False)
-            self.radio_mini.set_type_hint(Gdk.WindowTypeHint.UTILITY)
-            self.radio_mini.set_keep_above(True)
-            self.radio_mini.stick()
-            self.radio_mini.set_skip_taskbar_hint(True)
-            self.radio_mini.set_skip_pager_hint(True)
+            if use_layer_shell:
+                GtkLayerShell.init_for_window(self.radio_mini)
+                GtkLayerShell.set_namespace(self.radio_mini, "jisr-quran-radio")
+                GtkLayerShell.set_layer(self.radio_mini, GtkLayerShell.Layer.OVERLAY)
+                GtkLayerShell.set_keyboard_mode(self.radio_mini, GtkLayerShell.KeyboardMode.NONE)
+                GtkLayerShell.set_exclusive_zone(self.radio_mini, 0)
+                GtkLayerShell.set_anchor(self.radio_mini, GtkLayerShell.Edge.TOP, True)
+                GtkLayerShell.set_anchor(self.radio_mini, GtkLayerShell.Edge.LEFT, True)
+            else:
+                self.radio_mini.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+                self.radio_mini.set_keep_above(True)
+                self.radio_mini.stick()
+                self.radio_mini.set_skip_taskbar_hint(True)
+                self.radio_mini.set_skip_pager_hint(True)
             self.radio_mini.set_app_paintable(True)
             self.radio_mini.set_visual(self.radio_mini.get_screen().get_rgba_visual())
             self.radio_mini.add_events(
@@ -1387,11 +1401,20 @@ def run(test_callback=None):
             self.radio_bubble.set_decorated(False)
             self.radio_bubble.set_resizable(False)
             self.radio_bubble.set_accept_focus(False)
-            self.radio_bubble.set_type_hint(Gdk.WindowTypeHint.UTILITY)
-            self.radio_bubble.set_keep_above(True)
-            self.radio_bubble.stick()
-            self.radio_bubble.set_skip_taskbar_hint(True)
-            self.radio_bubble.set_skip_pager_hint(True)
+            if use_layer_shell:
+                GtkLayerShell.init_for_window(self.radio_bubble)
+                GtkLayerShell.set_namespace(self.radio_bubble, "jisr-quran-radio-bubble")
+                GtkLayerShell.set_layer(self.radio_bubble, GtkLayerShell.Layer.OVERLAY)
+                GtkLayerShell.set_keyboard_mode(self.radio_bubble, GtkLayerShell.KeyboardMode.NONE)
+                GtkLayerShell.set_exclusive_zone(self.radio_bubble, 0)
+                GtkLayerShell.set_anchor(self.radio_bubble, GtkLayerShell.Edge.TOP, True)
+                GtkLayerShell.set_anchor(self.radio_bubble, GtkLayerShell.Edge.LEFT, True)
+            else:
+                self.radio_bubble.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+                self.radio_bubble.set_keep_above(True)
+                self.radio_bubble.stick()
+                self.radio_bubble.set_skip_taskbar_hint(True)
+                self.radio_bubble.set_skip_pager_hint(True)
             self.radio_bubble.set_app_paintable(True)
             self.radio_bubble.set_visual(self.radio_bubble.get_screen().get_rgba_visual())
             self.radio_bubble.set_default_size(52, 52)
@@ -1472,10 +1495,14 @@ def run(test_callback=None):
 
         def _is_wayland(self):
             display = Gdk.Display.get_default()
-            return (
-                os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland"
-                or (display is not None and "wayland" in type(display).__name__.lower())
-            )
+            return display is not None and "wayland" in type(display).__name__.lower()
+
+        def _move_radio_win(self, win, x, y):
+            if use_layer_shell:
+                GtkLayerShell.set_margin(win, GtkLayerShell.Edge.LEFT, int(x))
+                GtkLayerShell.set_margin(win, GtkLayerShell.Edge.TOP, int(y))
+            else:
+                win.move(int(x), int(y))
 
         def _clamp_to_monitor(self, x, y, w, h):
             monitor = Gdk.Display.get_default().get_monitor(0)
@@ -1498,20 +1525,22 @@ def run(test_callback=None):
                 if self._mini_pos:
                     bx, by = self._clamp_to_monitor(self._mini_pos[0], self._mini_pos[1], 52, 52)
                     self._mini_pos = (bx, by)
-                    self.radio_bubble.move(bx, by)
+                    self._move_radio_win(self.radio_bubble, bx, by)
                 self.radio_bubble.show_all()
-                self.radio_bubble.set_keep_above(True)
-                self.radio_bubble.stick()
+                if not use_layer_shell:
+                    self.radio_bubble.set_keep_above(True)
+                    self.radio_bubble.stick()
                 if bx is not None and by is not None:
-                    self.radio_bubble.move(bx, by)
+                    self._move_radio_win(self.radio_bubble, bx, by)
                 self._ensure_bubble_wave()
             else:
-                if self.radio_bubble.get_visible():
+                if self.radio_bubble.get_visible() and not use_layer_shell:
                     self._mini_pos = self.radio_bubble.get_position()
                 self.radio_bubble.hide()
                 self.radio_mini.show_all()
-                self.radio_mini.set_keep_above(True)
-                self.radio_mini.stick()
+                if not use_layer_shell:
+                    self.radio_mini.set_keep_above(True)
+                    self.radio_mini.stick()
                 pref_w = self.radio_mini.get_preferred_width()[1]
                 pref_h = self.radio_mini.get_preferred_height()[1]
                 if self._mini_pos:
@@ -1523,8 +1552,7 @@ def run(test_callback=None):
                     my = max(wa.y + 8, min(by, wa.y + wa.height - pref_h - 8))
                     mx, my = int(mx), int(my)
                     self._last_bar_x, self._last_bar_y = mx, my
-                    self.radio_mini.move(mx, my)
-                    self.radio_mini.move(mx, my)
+                    self._move_radio_win(self.radio_mini, mx, my)
 
         def _on_win_press(self, win, event):
             if event.button == 1:
