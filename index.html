@@ -576,6 +576,162 @@
   const radioAudio = new Audio();
   radioAudio.preload = 'none';
   let activeRadioId = null;
+  let activeRadioUrl = null;
+  let activeRadioLabel = null;
+  let radioReconnectTimer = null;
+  let radioWatchdogTimer = null;
+  let radioLastTime = -1;
+  let radioLastProgressAt = 0;
+  let radioRetries = 0;
+  let radioManualStop = false;
+
+  function clearRadioTimers() {
+    if (radioReconnectTimer) {
+      clearTimeout(radioReconnectTimer);
+      radioReconnectTimer = null;
+    }
+    if (radioWatchdogTimer) {
+      clearInterval(radioWatchdogTimer);
+      radioWatchdogTimer = null;
+    }
+  }
+
+  function updateRadioMediaSession(label) {
+    if (!('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.metadata = label ? new MediaMetadata({
+        title: label,
+        artist: 'آية من القرآن',
+        album: 'إذاعة القرآن الكريم',
+      }) : null;
+      navigator.mediaSession.setActionHandler('pause', stopRadio);
+      navigator.mediaSession.setActionHandler('stop', stopRadio);
+      navigator.mediaSession.setActionHandler('play', () => {
+        if (activeRadioId && activeRadioUrl) connectRadioStream(true);
+      });
+    } catch (_) {}
+  }
+
+  function stopRadio() {
+    radioManualStop = true;
+    clearRadioTimers();
+    activeRadioId = null;
+    activeRadioUrl = null;
+    activeRadioLabel = null;
+    radioRetries = 0;
+    radioAudio.pause();
+    radioAudio.removeAttribute('src');
+    radioAudio.load();
+    radioBtn.classList.remove('active');
+    radioStopBtn.style.display = 'none';
+    radioMenu.querySelectorAll('button').forEach(x => x.classList.remove('selected'));
+    updateRadioMediaSession(null);
+  }
+
+  function startRadioWatchdog() {
+    if (radioWatchdogTimer) clearInterval(radioWatchdogTimer);
+    radioWatchdogTimer = setInterval(() => {
+      if (!activeRadioId || !activeRadioUrl || radioManualStop) return;
+      if (radioReconnectTimer) return;
+      const now = Date.now();
+      const progressed = radioAudio.currentTime !== radioLastTime;
+      if (progressed && !radioAudio.paused && !radioAudio.ended) {
+        radioLastTime = radioAudio.currentTime;
+        radioLastProgressAt = now;
+        return;
+      }
+      if (radioAudio.paused || radioAudio.ended || (now - radioLastProgressAt > 12000)) {
+        scheduleRadioReconnect('stall');
+      }
+    }, 5000);
+  }
+
+  function connectRadioStream(isRetry) {
+    if (!activeRadioId || !activeRadioUrl || radioManualStop) return;
+    const sep = activeRadioUrl.includes('?') ? '&' : '?';
+    const freshUrl = isRetry ? `${activeRadioUrl}${sep}_=${Date.now()}` : activeRadioUrl;
+    radioLastTime = -1;
+    radioLastProgressAt = Date.now();
+    try {
+      radioAudio.pause();
+      radioAudio.src = freshUrl;
+      radioAudio.load();
+    } catch (_) {}
+    const playPromise = radioAudio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.then(() => {
+        if (radioManualStop || !activeRadioId) return;
+        radioRetries = 0;
+        radioLastProgressAt = Date.now();
+      }).catch(() => {
+        if (radioManualStop || !activeRadioId) return;
+        if (!isRetry) showToast('تعذّر تشغيل الإذاعة — جاري إعادة المحاولة...');
+        scheduleRadioReconnect('play_failed');
+      });
+    }
+    startRadioWatchdog();
+  }
+
+  function scheduleRadioReconnect(reason) {
+    if (!activeRadioId || !activeRadioUrl || radioManualStop || radioReconnectTimer) return;
+    const delay = reason === 'online'
+      ? 500
+      : Math.min(15000, 2500 + radioRetries * 1500);
+    radioRetries += 1;
+    radioReconnectTimer = setTimeout(() => {
+      radioReconnectTimer = null;
+      if (activeRadioId && activeRadioUrl && !radioManualStop) {
+        connectRadioStream(true);
+      }
+    }, delay);
+  }
+
+  radioAudio.addEventListener('playing', () => {
+    radioRetries = 0;
+    radioLastTime = radioAudio.currentTime;
+    radioLastProgressAt = Date.now();
+  });
+  radioAudio.addEventListener('timeupdate', () => {
+    if (radioAudio.currentTime !== radioLastTime) {
+      radioLastTime = radioAudio.currentTime;
+      radioLastProgressAt = Date.now();
+      radioRetries = 0;
+    }
+  });
+  radioAudio.addEventListener('error', () => {
+    if (activeRadioId && !radioManualStop) scheduleRadioReconnect('error');
+  });
+  radioAudio.addEventListener('ended', () => {
+    if (activeRadioId && !radioManualStop) scheduleRadioReconnect('ended');
+  });
+  radioAudio.addEventListener('stalled', () => {
+    if (activeRadioId && !radioManualStop && (Date.now() - radioLastProgressAt > 8000)) {
+      scheduleRadioReconnect('stalled');
+    }
+  });
+  window.addEventListener('online', () => {
+    if (activeRadioId && !radioManualStop) {
+      radioRetries = 0;
+      if (radioReconnectTimer) {
+        clearTimeout(radioReconnectTimer);
+        radioReconnectTimer = null;
+      }
+      scheduleRadioReconnect('online');
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && activeRadioId && !radioManualStop) {
+      const stale = (Date.now() - radioLastProgressAt > 10000);
+      if (radioAudio.paused || radioAudio.ended || stale) {
+        radioRetries = 0;
+        if (radioReconnectTimer) {
+          clearTimeout(radioReconnectTimer);
+          radioReconnectTimer = null;
+        }
+        connectRadioStream(true);
+      }
+    }
+  });
 
   const radioStopBtn = document.createElement('button');
   radioStopBtn.type = 'button';
@@ -583,12 +739,7 @@
   radioStopBtn.textContent = '■ إيقاف الإذاعة';
   radioStopBtn.style.display = 'none';
   radioStopBtn.addEventListener('click', () => {
-    radioAudio.pause();
-    radioAudio.src = '';
-    activeRadioId = null;
-    radioBtn.classList.remove('active');
-    radioStopBtn.style.display = 'none';
-    radioMenu.querySelectorAll('button').forEach(x => x.classList.remove('selected'));
+    stopRadio();
     radioMenu.classList.remove('open');
   });
   radioMenu.appendChild(radioStopBtn);
@@ -599,14 +750,19 @@
     b.textContent = label;
     b.addEventListener('click', () => {
       stopAudio();
+      clearRadioTimers();
+      radioManualStop = false;
+      radioRetries = 0;
       activeRadioId = id;
-      radioAudio.src = url;
-      radioAudio.play().catch(() => showToast('تعذّر تشغيل الإذاعة — تأكد من الإنترنت'));
+      activeRadioUrl = url;
+      activeRadioLabel = label;
       radioBtn.classList.add('active');
       radioStopBtn.style.display = '';
       radioMenu.querySelectorAll('button').forEach(x => x.classList.remove('selected'));
       b.classList.add('selected');
       radioMenu.classList.remove('open');
+      updateRadioMediaSession(label);
+      connectRadioStream(false);
       showToast(`جاري تشغيل: ${label} (تحتاج إنترنت)`);
     });
     radioMenu.appendChild(b);
