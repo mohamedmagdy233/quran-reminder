@@ -1,0 +1,27 @@
+{
+  "name": "آية من القرآن — Quran Reminder",
+  "short_name": "آية من القرآن",
+  "description": "تذكير قرآني هادئ يعمل أوفلاين بالكامل مع التفسير الميسّر والاستماع للآيات وإذاعة القرآن الكريم.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#071115",
+  "theme_color": "#071115",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

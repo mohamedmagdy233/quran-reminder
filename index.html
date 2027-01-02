@@ -8,8 +8,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
+<meta name="theme-color" content="#071115">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
-<link rel="stylesheet" href="styles.css?v=20270102-2">
+<link rel="stylesheet" href="styles.css?v=20270102-3">
 </head>
 <body>
 
@@ -32,7 +35,7 @@
     <div class="hero-ayah">﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾</div>
     <h1>تذكير قرآني <span>هادئ وبسيط</span> على جهازك</h1>
     <p>
-      10 آيات يومياً متوزعة تلقائياً على 8 ساعات، يعمل أوفلاين بالكامل بخط الرقعة، مع التفسير الميسّر والاستماع بصوت المنشاوي — يثبّت بضغطة واحدة.
+      ورد قرآني متجدد بوقت قابل للتخصيص، يعمل أوفلاين بالكامل بخط الرقعة، مع التفسير الميسّر والاستماع بصوت المنشاوي — يثبّت بضغطة واحدة.
     </p>
     <div class="hero-actions">
       <a id="primary-dl" class="btn-primary" href="#downloads">
@@ -165,7 +168,6 @@
   <section id="downloads">
     <div class="section-title">
       <h2>حمّل النسخة المناسبة لجهازك</h2>
-      <p id="release-meta">مثبّت مباشر بدون ZIP</p>
     </div>
 
     <div class="downloads">
@@ -232,8 +234,8 @@
     <div class="features">
       <div class="feat">
         <div class="feat-dot"></div>
-        <h4>10 آيات في 8 ساعات</h4>
-        <p>يوزع وردك اليومي تلقائياً كل 48 دقيقة مع عداد يومي وسلسلة أيام (Streak).</p>
+        <h4>توقيت مرن وقابل للتخصيص</h4>
+        <p>حدّد الفترة الزمنية اللي تناسبك من الإعدادات مع عداد يومي وسلسلة أيام (Streak).</p>
       </div>
       <div class="feat">
         <div class="feat-dot"></div>
@@ -303,7 +305,7 @@
 
   const os = detectOS();
   if (os === 'mobile') {
-    document.getElementById('detected-note').innerHTML = 'التطبيق مخصّص لأجهزة الكمبيوتر (<strong>Windows / macOS / Linux</strong>) — افتح الرابط من جهازك للتحميل';
+    document.getElementById('detected-note').innerHTML = 'التطبيق مخصّص لأجهزة الكمبيوتر <span class="os-list" dir="ltr">(Windows / macOS / Linux)</span><br>افتح الرابط من جهازك للتحميل';
   } else if (os && ASSETS[os]) {
     const info = ASSETS[os];
     document.getElementById(info.card).classList.add('recommended');
@@ -318,10 +320,8 @@
     .then(r => r.ok ? r.json() : null)
     .then(release => {
       if (!release || !release.tag_name) return;
-      const dateStr = release.published_at ? new Date(release.published_at).toLocaleDateString('ar-EG') : '';
       const shaMatch = (release.body || '').match(/build_sha:\s*([0-9a-f]{7,40})/);
       const stamp = shaMatch ? shaMatch[1].slice(0, 7) : (release.published_at || Date.now());
-      document.getElementById('release-meta').textContent = `أحدث إصدار: ${release.tag_name}${dateStr ? ' · ' + dateStr : ''} — مثبّت مباشر بدون ZIP`;
 
       if (Array.isArray(release.assets)) {
         for (const [key, info] of Object.entries(ASSETS)) {
@@ -713,6 +713,12 @@
   }
 
   renderVerse();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
 </script>
 </body>
 </html>

@@ -675,6 +675,14 @@
     .app-btn-read span { display: none; }
     .app-reciter-btn { font-size: 12px; padding: 7px 10px; }
     .app-progress-bar { margin: 0 -14px; border-radius: 0 0 20px 20px; }
+    .os-list {
+      display: inline-block;
+      direction: ltr;
+      unicode-bidi: isolate;
+      white-space: nowrap;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
 
     .section-title { margin-bottom: 22px; }
     .section-title h2 { font-size: 22px; }
