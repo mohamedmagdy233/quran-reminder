@@ -646,9 +646,9 @@
       justify-content: space-between;
       width: 100%;
       gap: 2px;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
     }
-    .app-icon-btn { width: 32px; height: 32px; }
+    .app-icon-btn { width: 29px; height: 30px; padding: 0; flex-shrink: 0; }
     .app-settings-wrap,
     .app-radio-wrap,
     .app-reciter-wrap { position: static; }
@@ -664,7 +664,15 @@
       z-index: 40;
     }
     .app-sep { display: none; }
-    .app-btn-read { padding: 7px 12px; font-size: 12px; }
+    .app-btn-read {
+      width: 32px;
+      height: 30px;
+      padding: 0;
+      justify-content: center;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+    .app-btn-read span { display: none; }
     .app-reciter-btn { font-size: 12px; padding: 7px 10px; }
     .app-progress-bar { margin: 0 -14px; border-radius: 0 0 20px 20px; }
 
