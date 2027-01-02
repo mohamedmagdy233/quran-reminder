@@ -335,7 +335,9 @@ def run_qt():
             self.radio_player.setAudioOutput(self.radio_audio_output)
             self.radio_active_id = None
             self.radio_active_url = None
+            self._radio_reconnect_pending = False
             self.radio_player.errorOccurred.connect(self._on_radio_error)
+            self.radio_player.mediaStatusChanged.connect(self._on_radio_media_status)
 
             self.setWindowTitle("آية من القرآن")
             if icon_file.exists():
@@ -998,6 +1000,7 @@ def run_qt():
             self.tafsir_btn.setProperty("active", False)
             self.tafsir_btn.style().polish(self.tafsir_btn)
             self.refresh()
+            self.prefetch_audio(number=self.progress.number)
             self.persist()
             self.radio_mini.hide()
             self.show()
@@ -1023,6 +1026,7 @@ def run_qt():
             self.tafsir_btn.setProperty("active", False)
             self.tafsir_btn.style().polish(self.tafsir_btn)
             self.refresh()
+            self.prefetch_audio(number=self.progress.number)
             self.timer.stop()
 
         def snooze(self):
@@ -1069,6 +1073,30 @@ def run_qt():
             if self.playing:
                 self.stop_audio()
                 self.toggle_audio()
+
+        def prefetch_audio(self, number=None, reciter=None):
+            reciter = reciter or self.selected_reciter or "ar.minshawi"
+            number = number or self.progress.number
+            cache_path = AUDIO_CACHE / reciter / f"{number}.mp3"
+            if cache_path.exists():
+                return
+
+            def download():
+                try:
+                    cache_path.parent.mkdir(parents=True, exist_ok=True)
+                    url = build_audio_url(reciter, verses[number - 1])
+                    tmp = cache_path.with_suffix(".prefetch.tmp")
+                    req = urllib.request.Request(url, headers={"User-Agent": "jisr-quran-reminder/1.0"})
+                    with urllib.request.urlopen(req, timeout=15, context=_ssl_context()) as resp:
+                        tmp.write_bytes(resp.read())
+                    if not cache_path.exists():
+                        tmp.replace(cache_path)
+                    else:
+                        tmp.unlink(missing_ok=True)
+                except Exception:
+                    pass
+
+            threading.Thread(target=download, daemon=True).start()
 
         def stop_audio(self):
             self.audio_token += 1
@@ -1303,6 +1331,7 @@ def run_qt():
         def stop_radio(self):
             self.radio_active_id = None
             self.radio_active_url = None
+            self._radio_reconnect_pending = False
             self.radio_paused = False
             self.radio_player.stop()
             self.radio_stop_action.setVisible(False)
@@ -1310,9 +1339,19 @@ def run_qt():
             self.radio_btn.setStyleSheet("")
             self.radio_btn.setToolTip("إذاعة القرآن الكريم (تحتاج إنترنت)")
 
+        def _on_radio_media_status(self, status):
+            if status in (
+                QMediaPlayer.MediaStatus.EndOfMedia,
+                QMediaPlayer.MediaStatus.InvalidMedia,
+            ):
+                self._on_radio_error(f"mediaStatus={status!r}")
+
         def _on_radio_error(self, *args):
             if not self.radio_active_id or not self.radio_active_url:
                 return
+            if self._radio_reconnect_pending:
+                return
+            self._radio_reconnect_pending = True
             try:
                 log_path = STATE.with_name("audio.log")
                 log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1320,7 +1359,15 @@ def run_qt():
                     lf.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} radio={self.radio_active_id} err={args!r}\n")
             except OSError:
                 pass
-            QTimer.singleShot(3000, lambda: self.radio_player.play() if self.radio_active_id else None)
+
+            def reconnect():
+                self._radio_reconnect_pending = False
+                if self.radio_active_id and self.radio_active_url and not self.radio_paused:
+                    self.radio_player.stop()
+                    self.radio_player.setSource(QUrl(self.radio_active_url))
+                    self.radio_player.play()
+
+            QTimer.singleShot(3000, reconnect)
 
         def toggle_audio(self):
             if self.playing:
