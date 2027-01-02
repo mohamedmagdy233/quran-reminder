@@ -776,7 +776,9 @@ def run(test_callback=None):
                 GtkLayerShell.set_keyboard_mode(self.window, GtkLayerShell.KeyboardMode.NONE)
                 GtkLayerShell.set_exclusive_zone(self.window, 0)
             else:
+                self.window.set_type_hint(Gdk.WindowTypeHint.UTILITY)
                 self.window.set_keep_above(True)
+                self.window.stick()
                 self.window.set_skip_taskbar_hint(True)
                 self.window.set_skip_pager_hint(True)
                 self.window.set_position(Gtk.WindowPosition.CENTER_ALWAYS)
@@ -1023,7 +1025,7 @@ def run(test_callback=None):
             self.progress_bar = Gtk.ProgressBar()
             card.pack_start(self.progress_bar, False, False, 0)
 
-            self.window.connect("delete-event", lambda *_: self.snooze() or True)
+            self.window.connect("delete-event", lambda *_: True)
             for sig, action in ((signal.SIGUSR1, self.show), (signal.SIGUSR2, self.hide)):
                 GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda callback=action: callback() or True)
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.shutdown)
@@ -2005,6 +2007,9 @@ def run(test_callback=None):
             self.tafsir_button.set_icon("book", color="#334155" if self.theme == "light" else "#a8b0b8")
             Gtk.Widget.set_opacity(self.window, 0)
             self.window.show_all()
+            if not use_layer_shell:
+                self.window.set_keep_above(True)
+                self.window.stick()
             if not self.tafsir_open:
                 self.tafsir_box.hide()
             if hasattr(self, "radio_mini"):

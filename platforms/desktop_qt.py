@@ -1004,7 +1004,19 @@ def run_qt():
             self.persist()
             self.radio_mini.hide()
             self.show()
+            self.raise_()
+            if sys.platform == "win32":
+                try:
+                    import ctypes
+                    # HWND_TOPMOST=-1, SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE
+                    ctypes.windll.user32.SetWindowPos(int(self.winId()), -1, 0, 0, 0, 0, 0x0013)
+                except Exception:
+                    pass
             self._start_update_check()
+
+        def closeEvent(self, event):
+            # Only the Read or Snooze buttons may dismiss the reminder.
+            event.ignore()
 
         def confirm_reading(self):
             self.stop_audio()
