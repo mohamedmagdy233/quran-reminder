@@ -308,6 +308,18 @@ def run(test_callback=None):
         _terminate_other_instances()
 
     import gi
+    # GNOME Wayland does not support wlr-layer-shell or keep-above on Wayland surfaces.
+    # Choose GDK_BACKEND BEFORE importing Gtk/Gdk because libgdk caches the backend on import.
+    GtkLayerShell = None
+    if os.environ.get("WAYLAND_DISPLAY"):
+        try:
+            gi.require_version("GtkLayerShell", "0.1")
+            from gi.repository import GtkLayerShell
+        except (ValueError, ImportError):
+            pass
+    if os.environ.get("WAYLAND_DISPLAY") and GtkLayerShell is None and os.environ.get("DISPLAY"):
+        os.environ["GDK_BACKEND"] = "x11"
+
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
@@ -320,19 +332,6 @@ def run(test_callback=None):
         Gst = _Gst
     except (ValueError, ImportError):
         pass
-
-    GtkLayerShell = None
-    if os.environ.get("WAYLAND_DISPLAY"):
-        try:
-            gi.require_version("GtkLayerShell", "0.1")
-            from gi.repository import GtkLayerShell
-        except (ValueError, ImportError):
-            pass
-
-    # GNOME Wayland does not support wlr-layer-shell or keep-above on Wayland surfaces.
-    # Fall back to XWayland (when DISPLAY is available) so set_keep_above + stick actually work.
-    if os.environ.get("WAYLAND_DISPLAY") and GtkLayerShell is None and os.environ.get("DISPLAY"):
-        os.environ.setdefault("GDK_BACKEND", "x11")
 
     from ui import IconButton, IslamicDivider, make_svg_image
 
