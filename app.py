@@ -1533,6 +1533,7 @@ def run(test_callback=None):
                     self.radio_bubble.stick()
                 if bx is not None and by is not None:
                     self._move_radio_win(self.radio_bubble, bx, by)
+                    GLib.idle_add(lambda x=bx, y=by: (self._move_radio_win(self.radio_bubble, x, y), False)[1])
                 self._ensure_bubble_wave()
             else:
                 if self.radio_bubble.get_visible() and not use_layer_shell:
@@ -1549,11 +1550,12 @@ def run(test_callback=None):
                     bx, by = self._mini_pos
                     monitor = Gdk.Display.get_default().get_monitor(0)
                     wa = monitor.get_workarea()
-                    mx = max(wa.x + 8, min(bx + 52 - pref_w, wa.x + wa.width - pref_w - 8))
-                    my = max(wa.y + 8, min(by, wa.y + wa.height - pref_h - 8))
+                    mx = max(wa.x + 12, min(bx + 52 - pref_w, wa.x + wa.width - pref_w - 16))
+                    my = max(wa.y + 12, min(by, wa.y + wa.height - pref_h - 16))
                     mx, my = int(mx), int(my)
                     self._last_bar_x, self._last_bar_y = mx, my
                     self._move_radio_win(self.radio_mini, mx, my)
+                    GLib.idle_add(lambda x=mx, y=my: (self._move_radio_win(self.radio_mini, x, y), False)[1])
 
         def _on_win_press(self, win, event):
             if event.button == 1:
@@ -1575,7 +1577,7 @@ def run(test_callback=None):
                         return True
                     w, h = win.get_size()
                     nx, ny = self._clamp_to_monitor(event.x_root - dx, event.y_root - dy, w, h)
-                    win.move(nx, ny)
+                    self._move_radio_win(win, nx, ny)
                     self._mini_pos = (nx, ny)
                     self.radio_mini_positioned = True
             return False
@@ -1591,7 +1593,8 @@ def run(test_callback=None):
             if not self.radio_mini_positioned:
                 monitor = Gdk.Display.get_default().get_monitor(0)
                 wa = monitor.get_workarea()
-                self._mini_pos = (wa.x + wa.width - 68, wa.y + int(wa.height * 0.65))
+                # Bottom-right corner, lifted slightly above the bottom edge
+                self._mini_pos = (wa.x + wa.width - 52 - 16, wa.y + wa.height - 52 - 120)
                 self.radio_mini_positioned = True
             self._set_radio_collapsed(self.radio_collapsed)
 

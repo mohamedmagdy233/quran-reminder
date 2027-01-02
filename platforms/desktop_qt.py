@@ -1273,6 +1273,9 @@ def run_qt():
             self.radio_mini_positioned = False
 
         def _set_radio_collapsed(self, collapsed):
+            prev_w = self.radio_mini.width()
+            prev_right = self.radio_mini.x() + prev_w if self.radio_mini_positioned and prev_w > 0 else None
+            prev_y = self.radio_mini.y() if self.radio_mini_positioned else None
             self.radio_collapsed = collapsed
             self.mini_controls.setVisible(not collapsed)
             self.mini_bubble_lbl.setVisible(collapsed)
@@ -1290,20 +1293,34 @@ def run_qt():
                 )
                 self.radio_mini.layout().setContentsMargins(7, 5, 7, 5)
             self.radio_mini.adjustSize()
+            new_w = self.radio_mini.width() or (52 if collapsed else self.radio_mini.sizeHint().width())
+            new_h = self.radio_mini.height() or (52 if collapsed else self.radio_mini.sizeHint().height())
             screen = QGuiApplication.primaryScreen().availableGeometry()
-            x = max(screen.x() + 12, min(self.radio_mini.x(), screen.x() + screen.width() - self.radio_mini.width() - 16))
-            y = max(screen.y() + 12, min(self.radio_mini.y(), screen.y() + screen.height() - self.radio_mini.height() - 16))
-            self.radio_mini.move(x, y)
+            if prev_right is None or prev_y is None:
+                # Bottom-right corner, lifted slightly above the bottom edge (matches Linux)
+                raw_x = screen.x() + screen.width() - new_w - 16
+                raw_y = screen.y() + screen.height() - new_h - 120
+            else:
+                # Keep RIGHT edge anchored to the exact bubble/bar spot
+                raw_x = prev_right - new_w
+                raw_y = prev_y
+            x = max(screen.x() + 12, min(raw_x, screen.x() + screen.width() - new_w - 16))
+            y = max(screen.y() + 12, min(raw_y, screen.y() + screen.height() - new_h - 16))
+            self.radio_mini.move(int(x), int(y))
 
         def _position_mini_bar(self):
+            screen = QGuiApplication.primaryScreen().availableGeometry()
             if not self.radio_mini_positioned:
-                screen = QGuiApplication.primaryScreen().availableGeometry()
+                self._set_radio_collapsed(self.radio_collapsed)
+                w = self.radio_mini.width() or 52
+                h = self.radio_mini.height() or 52
                 self.radio_mini.move(
-                    screen.x() + screen.width() - 80,
-                    screen.y() + int(screen.height() * 0.65),
+                    int(screen.x() + screen.width() - w - 16),
+                    int(screen.y() + screen.height() - h - 120),
                 )
                 self.radio_mini_positioned = True
-            self._set_radio_collapsed(self.radio_collapsed)
+            else:
+                self._set_radio_collapsed(self.radio_collapsed)
             self.radio_mini.show()
             self.radio_mini.raise_()
             if sys.platform == "win32":
